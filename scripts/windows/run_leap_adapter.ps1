@@ -3,7 +3,8 @@ param(
     [string]$Mode = 'dry_run',
     [string]$Port = '',
     [string]$SourceRoot = '',
-    [switch]$EnableRecordedHardware
+    [switch]$EnableRecordedHardware,
+    [switch]$FastGripTrial
 )
 
 $ErrorActionPreference = 'Stop'
@@ -32,6 +33,9 @@ if ($Port) {
 }
 if ($Mode -eq 'recorded') {
     $rosArguments += @('-p', "recorded_source_root:=$SourceRoot", '-p', 'hardware_enabled:=true')
+    if ($FastGripTrial) {
+        $rosArguments += @('-p', 'recorded_fast_grip_trial:=true')
+    }
 }
 Write-Output "LEAP standard node mode=$Mode. Run only one LEAP action server and one serial owner."
 $entryScript = Join-Path $repositoryRoot '.colcon-win\install\lib\leap_hand_control\leap_hand_primitive_server-script.py'

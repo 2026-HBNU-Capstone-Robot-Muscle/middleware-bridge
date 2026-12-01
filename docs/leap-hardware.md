@@ -46,6 +46,14 @@ ros2 run leap_hand_control leap_hand_primitive_server --ros-args `
 
 ## G 준비 → 가로 → 세로
 
+빠른 파지 시험은 노드를 시작할 때 `-FastGripTrial`을 추가한다.
+
+```powershell
+.\scripts\windows\run_leap_adapter.ps1 -Mode recorded -Port COM7 -EnableRecordedHardware -FastGripTrial
+```
+
+직접 ROS 노드를 시작할 때는 `-p recorded_fast_grip_trial:=true`가 같은 옵션이다. 이 옵션은 첫 G 준비의 이동 구간을 3배속으로, 가로 회전 후 파지 복귀의 선택 구간을 10배속으로 설정한다. 세로 복귀에서는 검지를 유지하고 중지만 움직이는 첫 구간의 중복 목표를 줄인다. 회전 구간, 최종 G, 부분 토크 자동 복구는 기존 경로와 조건을 사용한다. 먼저 장치 없이 `python -B scripts/check_recorded_motion.py --fast-grip-trial`로 자료를 확인할 수 있다.
+
 큐브는 기존 단독 실기와 같은 방법으로 올리고, 다른 PowerShell 창에도 같은 Pixi/ROS overlay를 적용한다. 아래 명령은 실제 모터 동작을 요청한다.
 
 ```powershell

@@ -33,6 +33,7 @@ class LeapHandAdapterNode(LeapHandPrimitiveServer):
         self.declare_parameter('recorded_source_root', '')
         self.declare_parameter('recorded_hardware_enabled', False)
         self.declare_parameter('recorded_results_dir', 'results/recorded_motion')
+        self.declare_parameter('recorded_fast_grip_trial', False)
         mode = self.get_parameter('backend_mode').value
         self._adapter = None
         if enabled and mode != 'recorded':
@@ -61,7 +62,8 @@ class LeapHandAdapterNode(LeapHandPrimitiveServer):
                 raise ValueError('recorded requires a source root and explicit recorded_hardware_enabled:=true.')
             backend = RecordedMotionBackend(root, armed=armed,
                 expected_port=self.get_parameter('port').value,
-                results_dir=self.get_parameter('recorded_results_dir').value)
+                results_dir=self.get_parameter('recorded_results_dir').value,
+                fast_grip_trial=self.get_parameter('recorded_fast_grip_trial').value)
         else:
             raise ValueError('backend_mode must be dry_run, mock, read_only or recorded.')
         # The ROS polling timer can observe a complete sample after the

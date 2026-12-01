@@ -172,14 +172,26 @@ class CommandSequence:
         from build_vertical_direct_grip_20261118 import grip_entry
         intro, labels = grip_entry(current, self.assets.grip)
         self.reference.check_rows(current, intro, self.plan.ORIGINAL_BOUNDS)
-        self.rows_list = [q.copy() for q in intro]+[self.assets.grip.copy() for _ in range(40)]
+        settle_count = 41 if self.assets.fast_grip_trial else 40
+        dense = [q.copy() for q in intro]+[self.assets.grip.copy() for _ in range(settle_count)]
+        labels = [*labels, *['direct_entry_settle']*settle_count]
+        if self.assets.fast_grip_trial:
+            from leap_keyboard_rotate_grip_fast_entry_3x_20261201 import (
+                FAST_ENTRY_PHASES, select_initial_grip_rows)
+            chosen, labels, indices = select_initial_grip_rows(current, dense, labels)
+            self.row_limits = [6 if phase in FAST_ENTRY_PHASES else 2 for phase in labels]
+            self.rows_list = list(chosen)
+            self.indices = indices.tolist()
+        else:
+            self.rows_list = dense.copy()
+            self.indices = list(range(len(dense)))
+            self.row_limits = [2]*len(dense)
         self.actual_rows = self.rows_list
-        self.original_rows = [q.copy() for q in self.rows_list]
-        self.indices = list(range(len(self.rows_list)))
-        self.row_limits = [2]*len(self.rows_list)
+        self.original_rows = dense
         self.entry = np.asarray(current).copy()
         self.index, self.moving = 0, False
-        self.labels = ['ros_entry_'+p for p in labels]+['ros_entry_settle_G']*40
+        self.labels = [('ros_entry_settle_G' if p == 'direct_entry_settle' else 'ros_entry_'+p)
+                       for p in labels]
         self.legs = ['entry']*len(self.rows_list)
         self._append(self.first)
         return self.rows_list
@@ -189,7 +201,9 @@ class CommandSequence:
                     source_candidate_sha256=self.assets.manifest['candidate_sha256'],
                     automatic_stage_transitions_enabled=True, phase_gate_indices={},
                     intermediate_OFF_included=False, period_seconds=.075,
-                    maximum_step_ticks=6, entry_maximum_step_ticks=2,
+                    fast_grip_trial=self.assets.fast_grip_trial,
+                    maximum_step_ticks=20 if self.assets.fast_grip_trial else 6,
+                    entry_maximum_step_ticks=6 if self.assets.fast_grip_trial else 2,
                     original_dense_source_maximum_step_ticks=2,
                     speed_scope='exact_next_selected_source_target_only', current_cap_ma=450,
                     physical_cube_orientation_verified=False,
@@ -252,8 +266,8 @@ class CommandSequence:
 class SourceRuntime:
     """Only run() accesses serial; construction/asset checks never open a device."""
 
-    def __init__(self, source_root, *, expected_port='', results_dir=None):
-        self.assets = RecordedAssets(source_root)
+    def __init__(self, source_root, *, expected_port='', results_dir=None, fast_grip_trial=False):
+        self.assets = RecordedAssets(source_root, fast_grip_trial=fast_grip_trial)
         self.expected_port = expected_port
         self.results_dir = Path(results_dir) if results_dir else None
         self.shutdown_confirmed = False

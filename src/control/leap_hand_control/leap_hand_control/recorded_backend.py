@@ -18,9 +18,11 @@ class RecordedMotionBackend:
     support_basis = 'checked_joint_G_not_measured_cube_contact'
 
     def __init__(self, source_root='', *, armed=False, expected_port='', results_dir=None,
+                 fast_grip_trial=False,
                  runtime_factory=None, clock=time.monotonic, startup_timeout=10., stop_timeout=3.):
         self.armed, self.clock = bool(armed), clock
         self.source_root, self.expected_port, self.results_dir = source_root, expected_port, results_dir
+        self.fast_grip_trial = fast_grip_trial
         self.factory = runtime_factory
         self.startup_timeout, self.stop_timeout = startup_timeout, stop_timeout
         self.lock = RLock()
@@ -64,7 +66,7 @@ class RecordedMotionBackend:
             if self.factory is None:
                 from leap_hand_control.recorded_runtime import SourceRuntime
                 runtime = SourceRuntime(self.source_root, expected_port=self.expected_port,
-                                        results_dir=self.results_dir)
+                                        results_dir=self.results_dir, fast_grip_trial=self.fast_grip_trial)
             else:
                 runtime = self.factory()
             with self.lock:

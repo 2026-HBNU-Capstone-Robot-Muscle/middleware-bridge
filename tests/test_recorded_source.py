@@ -209,6 +209,34 @@ class SourceReplayTests(unittest.TestCase):
                 np.testing.assert_array_equal(self.assets.goals[axis], goals)
                 np.testing.assert_array_equal(self.assets.step_limits[axis], np.full(len(goals), 6))
 
+    def test_fast_grip_trial_changes_only_bounded_grip_phases(self):
+        from leap_hand_control.recorded_runtime import CommandSequence
+        from leap_keyboard_rotate_grip_fast_entry_3x_20261201 import FAST_ENTRY_PHASES
+        from leap_keyboard_rotate_grip_fast_return_10x_20261201 import (
+            SLOW_SEATING_PHASES, VERTICAL_MIDDLE_PHASE)
+        faster = RecordedAssets(self.assets.lock_root, fast_grip_trial=True)
+        baseline = self.assets
+        self.assertEqual((len(faster.goals['horizontal']), len(faster.goals['vertical'])), (2277, 2272))
+        for kind, changed in (('horizontal', SLOW_SEATING_PHASES),
+                              ('vertical', {VERTICAL_MIDDLE_PHASE})):
+            untouched = lambda assets: assets.goals[kind][[
+                label not in changed for label in assets._compiled(kind)['labels']]]
+            np.testing.assert_array_equal(untouched(baseline), untouched(faster))
+            np.testing.assert_array_equal(faster.goals[kind][-1], baseline.grip)
+        start = baseline.grip.copy()
+        start[1] -= 65
+        slow = CommandSequence(baseline, self.pose, self.plan, (1,'grip'), Queue(), {}, lambda _:None)
+        fast = CommandSequence(faster, self.pose, self.plan, (1,'grip'), Queue(), {}, lambda _:None)
+        self.assertLess(len(fast.rows(start)), len(slow.rows(start)))
+        with fast.runtime_limits():
+            previous = start
+            for index, goal in enumerate(fast.rows_list):
+                phase = fast.phase(index, True).removeprefix('ros_entry_')
+                self.assertLessEqual(np.max(abs(goal-previous)), 6 if phase in FAST_ENTRY_PHASES else 2)
+                fast.validate_packet(goal, previous, start)
+                previous = goal
+        np.testing.assert_array_equal(previous, baseline.grip)
+
     def test_fast_packet_requires_exact_next_target_and_cannot_run_in_entry_or_hold(self):
         from leap_hand_control.recorded_runtime import CommandSequence
         import goal_readback_confirmation as readback

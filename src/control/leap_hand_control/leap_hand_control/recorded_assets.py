@@ -23,6 +23,10 @@ RECOVERY_SOURCE_HASHES = {
     'leap_keyboard_rotate_grip_auto_recovery_20261201.py': '541b6e9ebb362af90e340b75a9a7faaf1d39dedd7dc1e57780a17cfed80bd16a',
     'leap_keyboard_rotate_grip_fast_return_3x_20261201.py': '2f5d1bcd8460c5546b4d206e789bfb6cceb24ba291f9c4eb42bc547e0da61468',
 }
+TRIAL_SOURCE_HASHES = {
+    'leap_keyboard_rotate_grip_fast_return_10x_20261201.py': 'e965c5af7154f990fc1815ec51213a0bb23bcd618db801258095de8a05600562',
+    'leap_keyboard_rotate_grip_fast_entry_3x_20261201.py': '053510d1f0f491b5d0f184a0b4f06dcc4de5f9a947d94e06663aa943298f58d2',
+}
 EMBEDDED_MARKER = 'middleware_embedded_source.txt'
 EMBEDDED_RUNTIME_HASHES = {
     'build_taught_palm_transfer_20261118.py': '7241df95e11164bf2ceb2ac424127a0b1380ea6020b5766eb902838e5f79bf48',
@@ -68,6 +72,7 @@ def stage_embedded_source(source):
     manifest_data = exact_embedded_bytes(source, MANIFEST_PATH, MANIFEST_SHA256)
     manifest = json.loads(manifest_data)
     hashes = dict(manifest['source_hashes'], **RECOVERY_SOURCE_HASHES)
+    hashes.update(TRIAL_SOURCE_HASHES)
     hashes.update(EMBEDDED_RUNTIME_HASHES)
     candidate = str(Path(MANIFEST_PATH).with_name('candidate.npz').as_posix())
     hashes.update({MANIFEST_PATH: MANIFEST_SHA256, candidate: manifest['candidate_sha256']})
@@ -87,7 +92,8 @@ def stage_embedded_source(source):
 class RecordedAssets:
     """Validate every bound file before importing any external controller code."""
 
-    def __init__(self, source_root):
+    def __init__(self, source_root, *, fast_grip_trial=False):
+        self.fast_grip_trial = fast_grip_trial
         self.lock_root = Path(source_root).resolve(strict=True)
         self.root = self.lock_root
         if (self.lock_root/EMBEDDED_MARKER).is_file():
@@ -107,6 +113,10 @@ class RecordedAssets:
         for name, expected in RECOVERY_SOURCE_HASHES.items():
             if sha(self.root/name) != expected:
                 raise ValueError('Recorded communication recovery source hash mismatch: '+name)
+        if fast_grip_trial:
+            for name, expected in TRIAL_SOURCE_HASHES.items():
+                if sha(self.root/name) != expected:
+                    raise ValueError('Fast grip trial source hash mismatch: '+name)
         path = manifest_path.parent / 'candidate.npz'
         if sha(path) != self.manifest['candidate_sha256']:
             raise ValueError('Recorded candidate hash mismatch.')
@@ -147,23 +157,41 @@ class RecordedAssets:
             if proof[0]!=0 or proof[-1]!=len(self.dense_goals[kind])-1:
                 raise ValueError('Recorded speed path omits its source endpoints.')
         self._retime_horizontal()
+        if self.fast_grip_trial:
+            self._retime_vertical_trial()
 
     def _retime_horizontal(self):
         self.import_controller()
         runner = importlib.import_module('leap_keyboard_rotate_grip_fast_return_3x_20261201')
-        kind = 'horizontal'
+        revised = runner.retime_horizontal_return(self._compiled('horizontal'))
+        maximum = 6
+        if self.fast_grip_trial:
+            trial = importlib.import_module('leap_keyboard_rotate_grip_fast_return_10x_20261201')
+            revised = trial.retime_horizontal_grip(revised)
+            maximum = trial.MAX_GRIP_STEP
+        self._apply_selection('horizontal', revised, runner.SLOW_SEATING_PHASES, maximum)
+
+    def _retime_vertical_trial(self):
+        trial = importlib.import_module('leap_keyboard_rotate_grip_fast_return_10x_20261201')
+        revised, _ = trial.compact_vertical_middle(self._compiled('vertical'))
+        self._apply_selection('vertical', revised, {trial.VERTICAL_MIDDLE_PHASE}, 6)
+
+    def _compiled(self, kind):
+        prefix = kind[0]+'_'
+        return dict(rows=self.goals[kind], dense=self.dense_goals[kind],
+                    indices=self.source_indices[kind],
+                    labels=[f'trial_{kind}_'+str(p).removeprefix(prefix) for p in self.phases[kind]])
+
+    def _apply_selection(self, kind, revised, phases, maximum):
         source = self.source_indices[kind]
-        labels = ['trial_horizontal_'+str(p).removeprefix('h_') for p in self.phases[kind]]
-        revised = runner.retime_horizontal_return(dict(rows=self.goals[kind],
-            dense=self.dense_goals[kind], indices=source, labels=labels))
         selected = revised['indices']
         limits = self.step_limits[kind][np.searchsorted(source, selected)].copy()
-        limits[np.isin(revised['labels'], list(runner.SLOW_SEATING_PHASES))] = 6
+        limits[np.isin(revised['labels'], list(phases))] = maximum
         if np.any(np.max(abs(np.diff(np.vstack([self.grip, revised['rows']]), axis=0)),
                          axis=1) > limits):
-            raise ValueError('Fast horizontal return exceeds the selected step limits.')
+            raise ValueError(f'{kind} return exceeds the selected step limits.')
         self.goals[kind] = revised['rows']
-        self.phases[kind] = np.asarray(['h_'+p.removeprefix('trial_horizontal_')
+        self.phases[kind] = np.asarray([kind[0]+'_'+p.removeprefix(f'trial_{kind}_')
                                         for p in revised['labels']])
         self.source_indices[kind] = selected
         self.step_limits[kind] = limits
@@ -172,7 +200,7 @@ class RecordedAssets:
         # Prevent an already imported copy from redirecting ROOT-bound assets.
         for name in ('leap_measured_grip_hold_20261117', 'two_axis_cycle_plan_20261124',
                      'vertical_speed_trial_plan_20261125', 'rotation_speed_resume_plan_20261125',
-                     *(Path(name).stem for name in RECOVERY_SOURCE_HASHES)):
+                     *(Path(name).stem for name in (*RECOVERY_SOURCE_HASHES, *TRIAL_SOURCE_HASHES))):
             loaded = sys.modules.get(name)
             if loaded is not None and Path(loaded.__file__).resolve().parent != self.root:
                 raise RuntimeError('Another recorded source tree is already imported; restart the node.')
@@ -226,9 +254,11 @@ class RecordedAssets:
                     communication_recovery_maximum_extra_pause_s=10.,
                     partial_torque_recovery_enabled=True,
                     horizontal_fast_return_goals=len(self.goals['horizontal']),
+                    vertical_return_goals=len(self.goals['vertical']),
+                    fast_grip_trial=self.fast_grip_trial,
                     index_then_middle_per_final_stage=True,
-                    maximum_motion_step_ticks=6,
-                    entry_maximum_step_ticks=2,
+                    maximum_motion_step_ticks=20 if self.fast_grip_trial else 6,
+                    entry_maximum_step_ticks=6 if self.fast_grip_trial else 2,
                     dense_source_proof_maximum_step_ticks=2,
                     arbitrary_face_orientation_mapping_available=True,
                     direction_mapping_basis='user_color_observations_20261124',
