@@ -22,13 +22,15 @@ def motor_sample(state, acquired_at):
                       integers(state['temperature']), integers(state['torque']), integers(state['error']))
 
 
-def full_sync_snapshot(bus, fields):
+def full_sync_snapshot(bus, fields, *, budget_s=.2):
     """Read one full telemetry block per motor using a single Sync READ."""
     ids = list(range(1, 17))
     values = {name: np.empty(16, dtype=np.int64) for name, _, _ in fields}
-    deadline = time.monotonic() + .2
+    deadline = time.monotonic() + min(.2, budget_s)
     bus.cancel_callback()
     try:
+        if time.monotonic() >= deadline:
+            raise TimeoutError('Complete Sync READ exceeded shared200ms')
         comm = bus.packet.syncReadTx(bus.port, 64, 83, ids, len(ids), False)
         if comm:
             raise RuntimeError(f'Sync READ transmit failed: comm={comm}')
@@ -283,19 +285,46 @@ class SourceRuntime:
             def _motion_operation(self):
                 began = time.monotonic()
                 admitted = ('accepted_start_goal' in report and not self._shutdown_started)
-                if admitted:
-                    tracker.reading(began)
+                first_read = getattr(self, '_first_guarded_read', False)
+                self._first_guarded_read = False
                 try:
                     result = super()._motion_operation()
-                    state, comm, error, _ = result
-                    if admitted and comm in (-3001, -3002) and not error:
-                        tracker.missing(began)
-                    if not comm and not error:
-                        self._last_full_read = state, began
-                    return result
-                finally:
-                    if admitted:
-                        tracker.read_finished()
+                except RuntimeError as exc:
+                    transport_deadlines = (
+                        'Complete Sync READ exceeded shared200ms',
+                        'Shared200ms expired before Sync READ',
+                        'Shared200ms expired after Sync READ transmit',
+                    )
+                    if (not admitted or not (first_read or self._motion_paused)
+                            or str(exc) not in transport_deadlines):
+                        raise
+                    tracker.missing(began)
+                    if self._motion_paused:
+                        return None, -3001, 0, dict(reason=str(exc))
+                    raise recovery.LinkReadFailure(str(exc)) from exc
+                state, comm, error, _ = result
+                if admitted and comm in (-3001, -3002) and not error:
+                    tracker.missing(began)
+                if not comm and not error:
+                    self._last_full_read = state, began
+                return result
+
+            def pause_probe(self, method, deadline):
+                # Two full Sync READs fit in the same 200ms confirmation window.
+                # Alternate pairs with the original paired/unicast probes.
+                attempt = report['communication_pause_events'][-1]['attempts'][-1]
+                self.resumed_on_sync = (attempt['attempt'] - 1) % 4 < 2
+                if not self.resumed_on_sync:
+                    return super().pause_probe(method, deadline)
+                attempt['method'] = 'full16_sync'
+                began = time.monotonic()
+                try:
+                    state = full_sync_snapshot(self, pose.FIELDS,
+                                               budget_s=deadline-time.perf_counter())
+                except TimeoutError as exc:
+                    return None, -3001, 0, dict(reason=str(exc))
+                self._last_full_read = state, began
+                return state, 0, 0, dict(read_method='full16_sync')
 
             def off(self):
                 # run_pose calls off() from finally, before its exception reaches run().
@@ -311,10 +340,43 @@ class SourceRuntime:
                     return super()._verify_OFF()
                 return verify_sync_off(self, pose.FIELDS, report)
 
+            def _recover_idle_read(self, cause):
+                from combined_quiet_reserve_20261029 import quiet
+
+                while True:
+                    self.cancel_callback()
+                    stamp = time.perf_counter()
+                    recent = [at for at in self._read_recovery_times if stamp - at < 10.]
+                    if len(recent) >= 3:
+                        raise RuntimeError(
+                            f'Idle READ recovery exhausted (3 retries/10s): {cause}') from cause
+                    self._read_recovery_times = [*recent, stamp]
+                    report.setdefault('idle_read_retries', []).append(str(cause))
+
+                    try:
+                        quiet(self, stamp + .2, {})
+                    except RuntimeError as exc:
+                        if str(exc) != 'Shared200ms expired during READ resynchronization; no target advance':
+                            raise
+                        cause = exc
+                        continue
+
+                    try:
+                        for _ in range(2):
+                            acquired = time.monotonic()
+                            state = full_sync_snapshot(self, pose.FIELDS)
+                            motor_sample(state, acquired).validate()
+                    except TimeoutError as exc:
+                        # Start the pair again after a partial or late read.
+                        cause = exc
+                        continue
+                    return state, acquired
+
             def snapshot(self, *, idle_poll=False):
                 began = time.monotonic()
-                # Initial/Sync READs call the source snapshot path directly.
+                # The startup and idle paths read directly, outside the motion sampler.
                 idle_read = 'accepted_start_goal' not in report
+                recovered_idle = False
                 if idle_read:
                     tracker.reading(began)
                 try:
@@ -326,7 +388,14 @@ class SourceRuntime:
                             report['all_torque_off_verified'] = self._off_verified = False
                             raise RuntimeError('OFF restoration readback has torque ON or a motor error.')
                         return restored
-                    if idle_poll or (preload and not shutdown and 'phase' not in report):
+                    if idle_poll:
+                        try:
+                            state = full_sync_snapshot(self, pose.FIELDS)
+                        except TimeoutError as exc:
+                            tracker.missing(began)
+                            state, began = self._recover_idle_read(exc)
+                            recovered_idle = True
+                    elif preload and not shutdown and 'phase' not in report:
                         state = full_sync_snapshot(self, pose.FIELDS)
                     else:
                         state = super().snapshot()
@@ -334,6 +403,8 @@ class SourceRuntime:
                     acquired = latest[1] if latest is not None and latest[0] is state else began
                     self._last_full_read = state, acquired
                     sample(motor_sample(state, acquired))
+                    if recovered_idle:
+                        tracker.validated()
                     return state
                 except (RuntimeError, TimeoutError) as exc:
                     deadline_errors = (
@@ -341,8 +412,7 @@ class SourceRuntime:
                         'Shared200ms expired before Sync READ',
                         'Shared200ms expired after Sync READ transmit',
                     )
-                    idle_timeout = idle_poll and isinstance(exc, TimeoutError)
-                    if (self.controlled or (not idle_timeout and str(exc) not in deadline_errors)
+                    if (idle_poll or self.controlled or str(exc) not in deadline_errors
                             or getattr(self, '_idle_retry_active', False)):
                         raise
                     stamp = time.perf_counter()
@@ -356,9 +426,6 @@ class SourceRuntime:
                     # Both reads must complete under the original per-read limit.
                     self._idle_retry_active = True
                     try:
-                        if idle_timeout:
-                            from combined_quiet_reserve_20261029 import quiet
-                            quiet(self, time.perf_counter() + .2, {})
                         first = self.snapshot()
                         motor_sample(first, self._last_full_read[1]).validate()
                         state = self.snapshot()

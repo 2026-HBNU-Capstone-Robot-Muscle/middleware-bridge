@@ -7,6 +7,7 @@ const ROS = {
   cameraStateType: 'std_msgs/msg/Bool',
   cameraListService: '/cube/list_cameras',
   cameraService: '/cube/set_camera_enabled',
+  leapStatusTopic: '/leap_hand/support_status',
   hardwareReadyTopic: '/cube/real_mode_ready',
   hardwareReadyType: 'std_msgs/msg/Bool',
   action: '/cube/execute_solution',
@@ -59,6 +60,11 @@ let cameraRequestIndex = -1;
 let cameraActive = false;
 let cameraStateKnown = false;
 let realMode = false;
+let leapStatus = null;
+let leapStatusAt = 0;
+let leapRestarting = false;
+let leapRestartMessage = '';
+let restartScanId = null;
 let hardwareReady = false;
 let hardwareReadyAt = 0;
 let activeActionDryRun = true;
@@ -129,6 +135,7 @@ function subscribeTopics() {
   send({ op: 'subscribe', id: 'monitor-execution-status', topic: ROS.executionTopic, type: ROS.executionType, throttle_rate: 0, queue_length: 10 });
   send({ op: 'subscribe', id: 'monitor-camera-active', topic: ROS.cameraStateTopic, type: ROS.cameraStateType, throttle_rate: 0, queue_length: 1 });
   send({ op: 'subscribe', id: 'monitor-hardware-ready', topic: ROS.hardwareReadyTopic, type: ROS.hardwareReadyType, throttle_rate: 0, queue_length: 1 });
+  send({ op: 'subscribe', id: 'monitor-leap-status', topic: ROS.leapStatusTopic, type: 'std_msgs/msg/String', throttle_rate: 250, queue_length: 1 });
   requestCameraList();
   $('#solution-signal-detail').textContent = 'CubeSolution · 구독 요청 전송';
   $('#execution-signal-detail').textContent = 'CubeExecutionStatus · 구독 요청 전송';
@@ -204,6 +211,17 @@ function connect(url) {
 }
 
 function handleRosMessage(message) {
+  if (message.op === 'publish' && message.topic === ROS.leapStatusTopic) {
+    let status;
+    try { status = JSON.parse(message.msg?.data); }
+    catch { return; }
+    if (status?.simulated === false && typeof status.state === 'string') {
+      leapStatus = status;
+      leapStatusAt = Date.now();
+      updateLeapRestartControl();
+    }
+    return;
+  }
   if (message.op === 'publish' && message.topic === ROS.solutionTopic) {
     topicSignals.solution.count += 1;
     topicSignals.solution.at = Date.now();
@@ -371,6 +389,10 @@ function receiveSolution(solution) {
     moves: [...solution.moves],
     receivedAt: new Date(),
   };
+  if (restartScanId !== null && currentSolution.scan_id !== restartScanId) {
+    restartScanId = null;
+    leapRestartMessage = '';
+  }
   if (changed) {
     stopPreview();
     previewMode = false;
@@ -507,7 +529,7 @@ function receiveActionResult(message) {
 }
 
 function startAction() {
-  if (!currentSolution) return;
+  if (!currentSolution || leapRestarting || (realMode && restartScanId === currentSolution.scan_id)) return;
   if (previewMode) {
     recordEvent('제어 차단', '미리보기 중에는 ROS 실행을 시작할 수 없습니다. 미리보기 토글을 끄세요.');
     return;
@@ -759,7 +781,11 @@ function updateModeControl() {
     || previewMode
     || (realMode && !ready);
   control.checked = realMode;
-  control.disabled = !ready || Boolean(activeActionId);
+  control.disabled = !ready || Boolean(activeActionId) || leapRestarting;
+  if (leapRestarting || (realMode && restartScanId === currentSolution?.scan_id)) {
+    $('#execute-button').disabled = true;
+  }
+  updateLeapRestartControl();
   control.setAttribute('aria-label', ready
     ? `실행 모드: ${realMode ? '실물' : 'dry-run'}. 전환 가능`
     : '실행 모드: dry-run. 실물 준비 신호가 없어 전환 불가');
@@ -798,7 +824,46 @@ function renderMoveList() {
   });
 }
 
+function canRestartLeap() {
+  return leapStatus && socket?.readyState === WebSocket.OPEN
+    && (['FAULT', 'STOPPED'].includes(leapStatus.state) || Date.now() - leapStatusAt > 4000);
+}
+
+function updateLeapRestartControl() {
+  const invoke = window.__TAURI_INTERNALS__?.invoke;
+  const recover = Boolean(invoke && canRestartLeap());
+  $('#leap-recovery').hidden = !recover && !leapRestarting && !leapRestartMessage;
+  const button = $('#restart-leap-button');
+  button.hidden = !recover && !leapRestarting;
+  button.disabled = Boolean(activeActionId) || leapRestarting;
+  button.textContent = leapRestarting ? 'LEAP Hand 재시작 중…' : 'LEAP Hand 재시작';
+  $('#leap-restart-message').textContent = leapRestartMessage || leapStatus?.error || '';
+}
+
+async function restartLeap() {
+  const invoke = window.__TAURI_INTERNALS__?.invoke;
+  if (!invoke || !canRestartLeap() || activeActionId || leapRestarting) return;
+  leapRestarting = true;
+  leapRestartMessage = '모터가 정지했는지 확인한 뒤 LEAP 노드를 시작합니다.';
+  updateModeControl();
+  try {
+    await invoke('restart_leap_hand');
+    leapStatus = null;
+    restartScanId = currentSolution?.scan_id ?? null;
+    realMode = false;
+    leapRestartMessage = 'LEAP Hand가 준비됐습니다. 큐브를 시작 위치에 놓고 새로 스캔하세요.';
+    recordEvent('LEAP Hand', leapRestartMessage);
+  } catch (error) {
+    leapRestartMessage = String(error);
+    recordEvent('LEAP 재시작 오류', leapRestartMessage);
+  } finally {
+    leapRestarting = false;
+    updateModeControl();
+  }
+}
+
 function updateSignals() {
+  updateLeapRestartControl();
   if (hardwareReady && Date.now() - hardwareReadyAt > 3000) {
     hardwareReady = false;
     hardwareReadyAt = 0;
@@ -1101,6 +1166,7 @@ $('#connection-form').addEventListener('submit', (event) => {
 });
 
 $('#execute-button').addEventListener('click', startAction);
+$('#restart-leap-button').addEventListener('click', restartLeap);
 $('#cancel-button').addEventListener('click', cancelAction);
 $('#camera-toggle').addEventListener('click', toggleCamera);
 $('#camera-refresh').addEventListener('click', requestCameraList);

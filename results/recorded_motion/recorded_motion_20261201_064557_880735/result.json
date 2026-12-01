@@ -1,0 +1,748 @@
+{
+  "status": "fault",
+  "holding": false,
+  "all_torque_off_verified": false,
+  "settings_restored": false,
+  "source_commit": "fe0bdc001802b6cd8fd4d63eb4b0812accd72efc",
+  "port": "COM6",
+  "precise_transport_clock_policy": {
+    "version": "calibrated_QPC_clock_v1_20261028",
+    "budget_clock": "time.perf_counter",
+    "driver_timeout_clock": "time.perf_counter milliseconds",
+    "legacy_log_clock_unchanged": true,
+    "sample_budget_ms": 200,
+    "wall_clock_or_GetTickCount_not_used_for_health_budget": true
+  },
+  "active_health_read_policy": {
+    "version": "paired_standard_sync_read_QPC_v1_20261118",
+    "instruction": 130,
+    "group_size": 2,
+    "packet_window_ms": 40.0,
+    "sample_budget_ms": 200,
+    "full16_required": true,
+    "each_status_error_checked": true,
+    "SDK_CRC_and_stuffing_preserved": true,
+    "partial_snapshot_reused": false,
+    "goal_writes": 0,
+    "host_read_timeout_seconds": 0.001,
+    "maximum_failed_packet_traces": 64
+  },
+  "communication_repair_policy": {
+    "version": "full_health_unicast_recovery_independent_OFF_v2_uart_observer_20261125",
+    "motion_period_s": 0.075,
+    "maximum_goal_step_ticks": 2,
+    "current_limit_mA": 450,
+    "motion_sample_budget_s": 0.2,
+    "motion_maximum_requests": 3,
+    "motion_retries_per10s": 3,
+    "healthy_full_snapshots_after_recovery": 2,
+    "partial_snapshots_accepted": false,
+    "fallback_instruction": "individual_READ_full83_all16",
+    "shutdown_uses_motion_retry_budget": false,
+    "shutdown_verification_rounds": 2,
+    "shutdown_read_budget_per_round_s": 0.2,
+    "shutdown_only_writes_before_verified": "TorqueEnable64=0",
+    "goal_write_retries": 0,
+    "host_write_timeout_s": 0.2,
+    "individual_OFF_loop_budget_s": 1.5,
+    "existing_windows_driver_error_calls_observed_without_new_calls": true
+  },
+  "read_only_mode": false,
+  "windows_uart_observer": {
+    "existing_ClearCommError_calls_observed": 370,
+    "driver_error_events": [],
+    "new_driver_calls": 0,
+    "driver_or_registry_settings_changed": false,
+    "baudrate": 1000000,
+    "read_timeout": 0.001
+  },
+  "communication_pause_policy": {
+    "version": "same_goal_READ_only_pause_resume_10s_trial_v2_20261125",
+    "maximum_extra_pause_s": 10.0,
+    "per_read_budget_s": 0.2,
+    "clean_confirmation_window_s": 0.2,
+    "required_consecutive_healthy_full_states": 2,
+    "maximum_requests": 240,
+    "resume_tracking_rad": 0.12,
+    "maximum_pose_drift_rad": 0.12,
+    "recovery_probe_methods": [
+      "paired_sync",
+      "full16_unicast"
+    ],
+    "pause_register_writes": 0,
+    "goal_write_retries": 0,
+    "automatic_torque_enable": false,
+    "watchdog_clear_or_extension": false,
+    "port_reopen": false,
+    "partial_state_reused": false,
+    "path_index_skips": 0,
+    "original_fast_read_retry_limit_preserved": true,
+    "slow_complete_sample_rechecked_with_new_reads": true
+  },
+  "last_outgoing_packets": [
+    {
+      "instruction": 2,
+      "destination": 11,
+      "address": 11,
+      "bytes": 14,
+      "raw_hex": "fffffd000b0700020b0001001ee7",
+      "bytes_sent_to_host_driver": 14
+    },
+    {
+      "instruction": 2,
+      "destination": 11,
+      "address": 20,
+      "bytes": 14,
+      "raw_hex": "fffffd000b070002140004001875",
+      "bytes_sent_to_host_driver": 14
+    },
+    {
+      "instruction": 2,
+      "destination": 11,
+      "address": 6,
+      "bytes": 14,
+      "raw_hex": "fffffd000b070002060001001d83",
+      "bytes_sent_to_host_driver": 14
+    },
+    {
+      "instruction": 2,
+      "destination": 11,
+      "address": 8,
+      "bytes": 14,
+      "raw_hex": "fffffd000b070002080001001edb",
+      "bytes_sent_to_host_driver": 14
+    },
+    {
+      "instruction": 2,
+      "destination": 11,
+      "address": 38,
+      "bytes": 14,
+      "raw_hex": "fffffd000b070002260002001109",
+      "bytes_sent_to_host_driver": 14
+    },
+    {
+      "instruction": 1,
+      "destination": 12,
+      "address": null,
+      "bytes": 10,
+      "raw_hex": "fffffd000c0300011a2a",
+      "bytes_sent_to_host_driver": 10
+    },
+    {
+      "instruction": 2,
+      "destination": 12,
+      "address": 10,
+      "bytes": 14,
+      "raw_hex": "fffffd000c0700020a0001000f03",
+      "bytes_sent_to_host_driver": 14
+    },
+    {
+      "instruction": 2,
+      "destination": 12,
+      "address": 11,
+      "bytes": 14,
+      "raw_hex": "fffffd000c0700020b0001000c97",
+      "bytes_sent_to_host_driver": 14
+    },
+    {
+      "instruction": 2,
+      "destination": 12,
+      "address": 20,
+      "bytes": 14,
+      "raw_hex": "fffffd000c070002140004000a05",
+      "bytes_sent_to_host_driver": 14
+    },
+    {
+      "instruction": 2,
+      "destination": 12,
+      "address": 6,
+      "bytes": 14,
+      "raw_hex": "fffffd000c070002060001000ff3",
+      "bytes_sent_to_host_driver": 14
+    },
+    {
+      "instruction": 2,
+      "destination": 12,
+      "address": 8,
+      "bytes": 14,
+      "raw_hex": "fffffd000c070002080001000cab",
+      "bytes_sent_to_host_driver": 14
+    },
+    {
+      "instruction": 2,
+      "destination": 12,
+      "address": 38,
+      "bytes": 14,
+      "raw_hex": "fffffd000c070002260002000379",
+      "bytes_sent_to_host_driver": 14
+    },
+    {
+      "instruction": 1,
+      "destination": 13,
+      "address": null,
+      "bytes": 10,
+      "raw_hex": "fffffd000d03000119be",
+      "bytes_sent_to_host_driver": 10
+    },
+    {
+      "instruction": 2,
+      "destination": 13,
+      "address": 10,
+      "bytes": 14,
+      "raw_hex": "fffffd000d0700020a0001000913",
+      "bytes_sent_to_host_driver": 14
+    },
+    {
+      "instruction": 2,
+      "destination": 13,
+      "address": 11,
+      "bytes": 14,
+      "raw_hex": "fffffd000d0700020b0001000a87",
+      "bytes_sent_to_host_driver": 14
+    },
+    {
+      "instruction": 2,
+      "destination": 13,
+      "address": 20,
+      "bytes": 14,
+      "raw_hex": "fffffd000d070002140004000c15",
+      "bytes_sent_to_host_driver": 14
+    },
+    {
+      "instruction": 2,
+      "destination": 13,
+      "address": 6,
+      "bytes": 14,
+      "raw_hex": "fffffd000d0700020600010009e3",
+      "bytes_sent_to_host_driver": 14
+    },
+    {
+      "instruction": 2,
+      "destination": 13,
+      "address": 8,
+      "bytes": 14,
+      "raw_hex": "fffffd000d070002080001000abb",
+      "bytes_sent_to_host_driver": 14
+    },
+    {
+      "instruction": 2,
+      "destination": 13,
+      "address": 38,
+      "bytes": 14,
+      "raw_hex": "fffffd000d070002260002000569",
+      "bytes_sent_to_host_driver": 14
+    },
+    {
+      "instruction": 1,
+      "destination": 14,
+      "address": null,
+      "bytes": 10,
+      "raw_hex": "fffffd000e0300011982",
+      "bytes_sent_to_host_driver": 10
+    },
+    {
+      "instruction": 2,
+      "destination": 14,
+      "address": 10,
+      "bytes": 14,
+      "raw_hex": "fffffd000e0700020a0001000323",
+      "bytes_sent_to_host_driver": 14
+    },
+    {
+      "instruction": 2,
+      "destination": 14,
+      "address": 11,
+      "bytes": 14,
+      "raw_hex": "fffffd000e0700020b00010000b7",
+      "bytes_sent_to_host_driver": 14
+    },
+    {
+      "instruction": 2,
+      "destination": 14,
+      "address": 20,
+      "bytes": 14,
+      "raw_hex": "fffffd000e070002140004000625",
+      "bytes_sent_to_host_driver": 14
+    },
+    {
+      "instruction": 2,
+      "destination": 14,
+      "address": 6,
+      "bytes": 14,
+      "raw_hex": "fffffd000e0700020600010003d3",
+      "bytes_sent_to_host_driver": 14
+    },
+    {
+      "instruction": 2,
+      "destination": 14,
+      "address": 8,
+      "bytes": 14,
+      "raw_hex": "fffffd000e07000208000100008b",
+      "bytes_sent_to_host_driver": 14
+    },
+    {
+      "instruction": 2,
+      "destination": 14,
+      "address": 38,
+      "bytes": 14,
+      "raw_hex": "fffffd000e070002260002000f59",
+      "bytes_sent_to_host_driver": 14
+    },
+    {
+      "instruction": 1,
+      "destination": 15,
+      "address": null,
+      "bytes": 10,
+      "raw_hex": "fffffd000f0300011a16",
+      "bytes_sent_to_host_driver": 10
+    },
+    {
+      "instruction": 2,
+      "destination": 15,
+      "address": 10,
+      "bytes": 14,
+      "raw_hex": "fffffd000f0700020a0001000533",
+      "bytes_sent_to_host_driver": 14
+    },
+    {
+      "instruction": 2,
+      "destination": 15,
+      "address": 11,
+      "bytes": 14,
+      "raw_hex": "fffffd000f0700020b00010006a7",
+      "bytes_sent_to_host_driver": 14
+    },
+    {
+      "instruction": 2,
+      "destination": 15,
+      "address": 20,
+      "bytes": 14,
+      "raw_hex": "fffffd000f070002140004000035",
+      "bytes_sent_to_host_driver": 14
+    },
+    {
+      "instruction": 2,
+      "destination": 15,
+      "address": 6,
+      "bytes": 14,
+      "raw_hex": "fffffd000f0700020600010005c3",
+      "bytes_sent_to_host_driver": 14
+    },
+    {
+      "instruction": 2,
+      "destination": 15,
+      "address": 8,
+      "bytes": 14,
+      "raw_hex": "fffffd000f07000208000100069b",
+      "bytes_sent_to_host_driver": 14
+    },
+    {
+      "instruction": 2,
+      "destination": 15,
+      "address": 38,
+      "bytes": 14,
+      "raw_hex": "fffffd000f070002260002000949",
+      "bytes_sent_to_host_driver": 14
+    },
+    {
+      "instruction": 1,
+      "destination": 16,
+      "address": null,
+      "bytes": 10,
+      "raw_hex": "fffffd00100300011c9a",
+      "bytes_sent_to_host_driver": 10
+    },
+    {
+      "instruction": 2,
+      "destination": 16,
+      "address": 10,
+      "bytes": 14,
+      "raw_hex": "fffffd00100700020a0001004243",
+      "bytes_sent_to_host_driver": 14
+    },
+    {
+      "instruction": 2,
+      "destination": 16,
+      "address": 11,
+      "bytes": 14,
+      "raw_hex": "fffffd00100700020b00010041d7",
+      "bytes_sent_to_host_driver": 14
+    },
+    {
+      "instruction": 2,
+      "destination": 16,
+      "address": 20,
+      "bytes": 14,
+      "raw_hex": "fffffd0010070002140004004745",
+      "bytes_sent_to_host_driver": 14
+    },
+    {
+      "instruction": 2,
+      "destination": 16,
+      "address": 6,
+      "bytes": 14,
+      "raw_hex": "fffffd00100700020600010042b3",
+      "bytes_sent_to_host_driver": 14
+    },
+    {
+      "instruction": 2,
+      "destination": 16,
+      "address": 8,
+      "bytes": 14,
+      "raw_hex": "fffffd00100700020800010041eb",
+      "bytes_sent_to_host_driver": 14
+    },
+    {
+      "instruction": 2,
+      "destination": 16,
+      "address": 38,
+      "bytes": 14,
+      "raw_hex": "fffffd0010070002260002004e39",
+      "bytes_sent_to_host_driver": 14
+    },
+    {
+      "instruction": 130,
+      "destination": 254,
+      "address": 64,
+      "bytes": 16,
+      "raw_hex": "fffffd00fe0900824000530001021c36",
+      "bytes_sent_to_host_driver": 16
+    },
+    {
+      "instruction": 130,
+      "destination": 254,
+      "address": 64,
+      "bytes": 16,
+      "raw_hex": "fffffd00fe0900824000530003040bba",
+      "bytes_sent_to_host_driver": 16
+    },
+    {
+      "instruction": 130,
+      "destination": 254,
+      "address": 64,
+      "bytes": 16,
+      "raw_hex": "fffffd00fe090082400053000506042e",
+      "bytes_sent_to_host_driver": 16
+    },
+    {
+      "instruction": 130,
+      "destination": 254,
+      "address": 64,
+      "bytes": 16,
+      "raw_hex": "fffffd00fe0900824000530007082022",
+      "bytes_sent_to_host_driver": 16
+    },
+    {
+      "instruction": 130,
+      "destination": 254,
+      "address": 64,
+      "bytes": 16,
+      "raw_hex": "fffffd00fe09008240005300090a2c06",
+      "bytes_sent_to_host_driver": 16
+    },
+    {
+      "instruction": 130,
+      "destination": 254,
+      "address": 64,
+      "bytes": 16,
+      "raw_hex": "fffffd00fe090082400053000b0c3b8a",
+      "bytes_sent_to_host_driver": 16
+    },
+    {
+      "instruction": 130,
+      "destination": 254,
+      "address": 64,
+      "bytes": 16,
+      "raw_hex": "fffffd00fe090082400053000d0e341e",
+      "bytes_sent_to_host_driver": 16
+    },
+    {
+      "instruction": 130,
+      "destination": 254,
+      "address": 64,
+      "bytes": 16,
+      "raw_hex": "fffffd00fe090082400053000f107392",
+      "bytes_sent_to_host_driver": 16
+    }
+  ],
+  "standard_health_complete_reads": [
+    {
+      "elapsed_ms": 128.11980000697076,
+      "complete_ids": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16
+      ],
+      "group_size": 2
+    }
+  ],
+  "initial": {
+    "torque": [
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+    ],
+    "error": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "d_gain": [
+      1900,
+      1900,
+      1900,
+      1900,
+      1900,
+      1900,
+      1900,
+      1900,
+      1900,
+      1900,
+      1900,
+      1900,
+      1900,
+      1900,
+      1900,
+      1900
+    ],
+    "i_gain": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "p_gain": [
+      2100,
+      2100,
+      2100,
+      2100,
+      2100,
+      2100,
+      2100,
+      2100,
+      2100,
+      2100,
+      2100,
+      2100,
+      2100,
+      2100,
+      2100,
+      2100
+    ],
+    "watchdog": [
+      0,
+      0,
+      0,
+      0,
+      255,
+      0,
+      255,
+      255,
+      255,
+      255,
+      255,
+      255,
+      255,
+      255,
+      255,
+      255
+    ],
+    "current_cap": [
+      2352,
+      2352,
+      2352,
+      2352,
+      450,
+      2352,
+      450,
+      450,
+      450,
+      450,
+      450,
+      450,
+      450,
+      450,
+      450,
+      450
+    ],
+    "acceleration": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "velocity": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "goal": [
+      2634,
+      3297,
+      3005,
+      2500,
+      1977,
+      2134,
+      2862,
+      1980,
+      1929,
+      2076,
+      2888,
+      1994,
+      2411,
+      2281,
+      3081,
+      2136
+    ],
+    "current": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      9,
+      32,
+      65528,
+      7,
+      6,
+      41,
+      0,
+      0,
+      0,
+      25
+    ],
+    "position": [
+      2634,
+      3297,
+      3005,
+      2500,
+      1978,
+      2134,
+      2860,
+      1969,
+      1930,
+      2074,
+      2887,
+      1979,
+      2413,
+      2281,
+      3081,
+      2126
+    ],
+    "voltage": [
+      49,
+      49,
+      50,
+      50,
+      50,
+      50,
+      50,
+      51,
+      50,
+      50,
+      50,
+      50,
+      49,
+      50,
+      50,
+      50
+    ],
+    "temperature": [
+      24,
+      24,
+      25,
+      27,
+      24,
+      24,
+      25,
+      29,
+      24,
+      25,
+      26,
+      29,
+      23,
+      24,
+      24,
+      26
+    ]
+  },
+  "error": "Motor error or expired watchdog; no writes",
+  "serial_port_closed": true
+}

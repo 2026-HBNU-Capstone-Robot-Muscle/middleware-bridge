@@ -64,8 +64,10 @@ class LeapHandAdapterNode(LeapHandPrimitiveServer):
                 results_dir=self.get_parameter('recorded_results_dir').value)
         else:
             raise ValueError('backend_mode must be dry_run, mock, read_only or recorded.')
+        # The ROS polling timer can observe a complete sample after the
+        # controller's 200 ms serial read budget. Only the ROS age limit differs.
         self._adapter = HandAdapter(
-            backend, max_sample_age_s=.2 if mode == 'recorded' else .15,
+            backend, max_sample_age_s=.3 if mode == 'recorded' else .15,
             command_timeout_s=900. if mode == 'recorded' else 500.)
         self._waiting = None
         self._last_sample_time = None
@@ -152,8 +154,11 @@ class LeapHandAdapterNode(LeapHandPrimitiveServer):
         stamp = self.get_clock().now().to_msg()
         if self._waiting and self._waiting[0].is_cancel_requested:
             self._adapter.cancel(self._waiting[1])
+        previous_state = self._adapter.state
         self._adapter.tick(before)
         status = self._adapter.status(time.monotonic())
+        if status['state'] == 'FAULT' and previous_state != 'FAULT':
+            self.get_logger().error(f"LEAP adapter stopped: {status['error']}")
         status['joint_names'] = list(JOINT_NAMES)
         status['motor_ids_in_sim_order'] = [8, 6, 7, 5, 12, 10, 11, 9, 16, 14, 15, 13, 4, 3, 2, 1]
         sample = self._adapter.sample

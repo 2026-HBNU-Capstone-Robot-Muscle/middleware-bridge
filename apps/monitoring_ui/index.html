@@ -124,6 +124,10 @@
             <div id="workflow-stage" class="workflow-stage"><span class="stage-marker"></span><div><strong>실행 정보를 기다립니다</strong><small>ROS 피드백이 들어오면 손·primitive를 표시합니다.</small></div></div>
             <div class="workflow-detail"><span>담당 손</span><strong id="active-hand">—</strong><span>Primitive</span><strong id="active-primitive">—</strong></div>
             <p id="execution-message" class="execution-message">액션 서버가 준비되면 풀이를 dry-run할 수 있습니다.</p>
+            <div id="leap-recovery" hidden>
+              <button id="restart-leap-button" class="button button-danger" type="button">LEAP Hand 재시작</button>
+              <p id="leap-restart-message" class="execution-message" role="status"></p>
+            </div>
           </section>
         </div>
       </div>

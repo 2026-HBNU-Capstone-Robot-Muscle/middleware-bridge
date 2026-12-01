@@ -192,7 +192,8 @@ class HandAdapter:
         # timeout and run its bounded read-only recovery. The outer recovery
         # deadline remains finite and stale telemetry stays unavailable.
         end = status.get('deadline' if pending else 'read_deadline')
-        if (not pending and self.state == 'IDLE' and self.job is None
+        idle_poll = self.state == 'IDLE' and self.job is None
+        if (not pending and (idle_poll or status.get('guarded_read'))
                 and getattr(self.backend, 'recorded_mode', False) and isinstance(start, (int, float))):
             end = start + MAXIMUM_COMMUNICATION_WAIT_S
         if (not isinstance(start, (int, float)) or not isinstance(end, (int, float))

@@ -67,6 +67,8 @@ class WiringTests(unittest.IsolatedAsyncioTestCase):
         node._policy_error = ''
         self.at = 0.
         self.measurements, self.commands, self.statuses = [], [], []
+        self.errors = []
+        node.get_logger = lambda: NS(error=self.errors.append)
         node._state_pub = NS(publish=self.measurements.append)
         node._goal_pub = NS(publish=self.commands.append)
         node._status_pub = NS(publish=self.statuses.append)
@@ -130,6 +132,7 @@ class WiringTests(unittest.IsolatedAsyncioTestCase):
         self.tick(node, .3)
         self.assertEqual(len(self.measurements), count)
         self.assertEqual(node._adapter.state, 'FAULT')
+        self.assertIn('Motor snapshot is stale', self.errors[-1])
 
 
 if __name__ == '__main__':

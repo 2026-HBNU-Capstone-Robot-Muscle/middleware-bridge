@@ -127,6 +127,27 @@ class RecoveryTests(unittest.TestCase):
         self.assertEqual(self.adapter.state, 'FAULT')
         self.assertEqual(self.future.result()[1], 'STALE_STATE')
 
+    def test_guarded_motion_read_waits_for_worker_confirmation(self):
+        self.moving()
+        self.backend.recorded_mode = True
+        tracker = CommunicationRecovery()
+        self.backend.communication_status = tracker.status
+        tracker.reading(.05, guarded=True)
+        self.adapter.tick(.40)
+        self.assertEqual(self.adapter.state, 'MOVING')
+        self.assertIsNone(self.adapter.sample)
+        self.assertFalse(self.future.done())
+        self.assertEqual(self.backend.stops, 0)
+        tracker.missing(.05)
+        self.backend.sample = state(.44)
+        self.adapter.tick(.45)
+        self.assertIsNone(self.adapter.sample)
+        tracker.validated()
+        tracker.read_finished()
+        self.backend.done = True
+        self.adapter.tick(.46)
+        self.assertTrue(self.future.result()[0])
+
     def test_inflight_read_only_gets_its_original200ms_window(self):
         self.moving()
         self.backend.communication = dict(active=False, read_in_progress=True,

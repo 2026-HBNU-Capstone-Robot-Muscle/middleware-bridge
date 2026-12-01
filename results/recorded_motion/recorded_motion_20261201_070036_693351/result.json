@@ -1,0 +1,933 @@
+{
+  "status": "fault",
+  "holding": false,
+  "all_torque_off_verified": false,
+  "settings_restored": false,
+  "source_commit": "fe0bdc001802b6cd8fd4d63eb4b0812accd72efc",
+  "port": "COM6",
+  "precise_transport_clock_policy": {
+    "version": "calibrated_QPC_clock_v1_20261028",
+    "budget_clock": "time.perf_counter",
+    "driver_timeout_clock": "time.perf_counter milliseconds",
+    "legacy_log_clock_unchanged": true,
+    "sample_budget_ms": 200,
+    "wall_clock_or_GetTickCount_not_used_for_health_budget": true
+  },
+  "active_health_read_policy": {
+    "version": "paired_standard_sync_read_QPC_v1_20261118",
+    "instruction": 130,
+    "group_size": 2,
+    "packet_window_ms": 40.0,
+    "sample_budget_ms": 200,
+    "full16_required": true,
+    "each_status_error_checked": true,
+    "SDK_CRC_and_stuffing_preserved": true,
+    "partial_snapshot_reused": false,
+    "goal_writes": 0,
+    "host_read_timeout_seconds": 0.001,
+    "maximum_failed_packet_traces": 64
+  },
+  "communication_repair_policy": {
+    "version": "full_health_unicast_recovery_independent_OFF_v2_uart_observer_20261125",
+    "motion_period_s": 0.075,
+    "maximum_goal_step_ticks": 2,
+    "current_limit_mA": 450,
+    "motion_sample_budget_s": 0.2,
+    "motion_maximum_requests": 3,
+    "motion_retries_per10s": 3,
+    "healthy_full_snapshots_after_recovery": 2,
+    "partial_snapshots_accepted": false,
+    "fallback_instruction": "individual_READ_full83_all16",
+    "shutdown_uses_motion_retry_budget": false,
+    "shutdown_verification_rounds": 2,
+    "shutdown_read_budget_per_round_s": 0.2,
+    "shutdown_only_writes_before_verified": "TorqueEnable64=0",
+    "goal_write_retries": 0,
+    "host_write_timeout_s": 0.2,
+    "individual_OFF_loop_budget_s": 1.5,
+    "existing_windows_driver_error_calls_observed_without_new_calls": true
+  },
+  "read_only_mode": false,
+  "windows_uart_observer": {
+    "existing_ClearCommError_calls_observed": 19022,
+    "driver_error_events": [
+      {
+        "qpc_seconds": 972292.9636113,
+        "error_mask": 2,
+        "error_mask_hex": "0x2",
+        "names_if_defined_by_pyserial": [
+          "CE_OVERRUN"
+        ],
+        "input_queue_bytes": 0,
+        "output_queue_bytes": 0
+      }
+    ],
+    "new_driver_calls": 0,
+    "driver_or_registry_settings_changed": false,
+    "baudrate": 1000000,
+    "read_timeout": 0.001
+  },
+  "communication_pause_policy": {
+    "version": "same_goal_READ_only_pause_resume_10s_trial_v2_20261125",
+    "maximum_extra_pause_s": 10.0,
+    "per_read_budget_s": 0.2,
+    "clean_confirmation_window_s": 0.2,
+    "required_consecutive_healthy_full_states": 2,
+    "maximum_requests": 240,
+    "resume_tracking_rad": 0.12,
+    "maximum_pose_drift_rad": 0.12,
+    "recovery_probe_methods": [
+      "paired_sync",
+      "full16_unicast"
+    ],
+    "pause_register_writes": 0,
+    "goal_write_retries": 0,
+    "automatic_torque_enable": false,
+    "watchdog_clear_or_extension": false,
+    "port_reopen": false,
+    "partial_state_reused": false,
+    "path_index_skips": 0,
+    "original_fast_read_retry_limit_preserved": true,
+    "slow_complete_sample_rechecked_with_new_reads": true
+  },
+  "last_outgoing_packets": [
+    {
+      "instruction": 130,
+      "destination": 254,
+      "address": 64,
+      "bytes": 30,
+      "raw_hex": "fffffd00fe170082400053000102030405060708090a0b0c0d0e0f1041aa",
+      "bytes_sent_to_host_driver": 30
+    },
+    {
+      "instruction": 130,
+      "destination": 254,
+      "address": 64,
+      "bytes": 30,
+      "raw_hex": "fffffd00fe170082400053000102030405060708090a0b0c0d0e0f1041aa",
+      "bytes_sent_to_host_driver": 30
+    },
+    {
+      "instruction": 130,
+      "destination": 254,
+      "address": 64,
+      "bytes": 30,
+      "raw_hex": "fffffd00fe170082400053000102030405060708090a0b0c0d0e0f1041aa",
+      "bytes_sent_to_host_driver": 30
+    },
+    {
+      "instruction": 130,
+      "destination": 254,
+      "address": 64,
+      "bytes": 30,
+      "raw_hex": "fffffd00fe170082400053000102030405060708090a0b0c0d0e0f1041aa",
+      "bytes_sent_to_host_driver": 30
+    },
+    {
+      "instruction": 130,
+      "destination": 254,
+      "address": 64,
+      "bytes": 30,
+      "raw_hex": "fffffd00fe170082400053000102030405060708090a0b0c0d0e0f1041aa",
+      "bytes_sent_to_host_driver": 30
+    },
+    {
+      "instruction": 130,
+      "destination": 254,
+      "address": 64,
+      "bytes": 30,
+      "raw_hex": "fffffd00fe170082400053000102030405060708090a0b0c0d0e0f1041aa",
+      "bytes_sent_to_host_driver": 30
+    },
+    {
+      "instruction": 130,
+      "destination": 254,
+      "address": 64,
+      "bytes": 30,
+      "raw_hex": "fffffd00fe170082400053000102030405060708090a0b0c0d0e0f1041aa",
+      "bytes_sent_to_host_driver": 30
+    },
+    {
+      "instruction": 130,
+      "destination": 254,
+      "address": 64,
+      "bytes": 30,
+      "raw_hex": "fffffd00fe170082400053000102030405060708090a0b0c0d0e0f1041aa",
+      "bytes_sent_to_host_driver": 30
+    },
+    {
+      "instruction": 130,
+      "destination": 254,
+      "address": 64,
+      "bytes": 30,
+      "raw_hex": "fffffd00fe170082400053000102030405060708090a0b0c0d0e0f1041aa",
+      "bytes_sent_to_host_driver": 30
+    },
+    {
+      "instruction": 130,
+      "destination": 254,
+      "address": 64,
+      "bytes": 30,
+      "raw_hex": "fffffd00fe170082400053000102030405060708090a0b0c0d0e0f1041aa",
+      "bytes_sent_to_host_driver": 30
+    },
+    {
+      "instruction": 130,
+      "destination": 254,
+      "address": 64,
+      "bytes": 30,
+      "raw_hex": "fffffd00fe170082400053000102030405060708090a0b0c0d0e0f1041aa",
+      "bytes_sent_to_host_driver": 30
+    },
+    {
+      "instruction": 130,
+      "destination": 254,
+      "address": 64,
+      "bytes": 30,
+      "raw_hex": "fffffd00fe170082400053000102030405060708090a0b0c0d0e0f1041aa",
+      "bytes_sent_to_host_driver": 30
+    },
+    {
+      "instruction": 130,
+      "destination": 254,
+      "address": 64,
+      "bytes": 30,
+      "raw_hex": "fffffd00fe170082400053000102030405060708090a0b0c0d0e0f1041aa",
+      "bytes_sent_to_host_driver": 30
+    },
+    {
+      "instruction": 130,
+      "destination": 254,
+      "address": 64,
+      "bytes": 30,
+      "raw_hex": "fffffd00fe170082400053000102030405060708090a0b0c0d0e0f1041aa",
+      "bytes_sent_to_host_driver": 30
+    },
+    {
+      "instruction": 130,
+      "destination": 254,
+      "address": 64,
+      "bytes": 30,
+      "raw_hex": "fffffd00fe170082400053000102030405060708090a0b0c0d0e0f1041aa",
+      "bytes_sent_to_host_driver": 30
+    },
+    {
+      "instruction": 130,
+      "destination": 254,
+      "address": 64,
+      "bytes": 30,
+      "raw_hex": "fffffd00fe170082400053000102030405060708090a0b0c0d0e0f1041aa",
+      "bytes_sent_to_host_driver": 30
+    },
+    {
+      "instruction": 130,
+      "destination": 254,
+      "address": 64,
+      "bytes": 30,
+      "raw_hex": "fffffd00fe170082400053000102030405060708090a0b0c0d0e0f1041aa",
+      "bytes_sent_to_host_driver": 30
+    },
+    {
+      "instruction": 130,
+      "destination": 254,
+      "address": 64,
+      "bytes": 30,
+      "raw_hex": "fffffd00fe170082400053000102030405060708090a0b0c0d0e0f1041aa",
+      "bytes_sent_to_host_driver": 30
+    },
+    {
+      "instruction": 130,
+      "destination": 254,
+      "address": 64,
+      "bytes": 30,
+      "raw_hex": "fffffd00fe170082400053000102030405060708090a0b0c0d0e0f1041aa",
+      "bytes_sent_to_host_driver": 30
+    },
+    {
+      "instruction": 130,
+      "destination": 254,
+      "address": 64,
+      "bytes": 30,
+      "raw_hex": "fffffd00fe170082400053000102030405060708090a0b0c0d0e0f1041aa",
+      "bytes_sent_to_host_driver": 30
+    },
+    {
+      "instruction": 130,
+      "destination": 254,
+      "address": 64,
+      "bytes": 30,
+      "raw_hex": "fffffd00fe170082400053000102030405060708090a0b0c0d0e0f1041aa",
+      "bytes_sent_to_host_driver": 30
+    },
+    {
+      "instruction": 130,
+      "destination": 254,
+      "address": 64,
+      "bytes": 30,
+      "raw_hex": "fffffd00fe170082400053000102030405060708090a0b0c0d0e0f1041aa",
+      "bytes_sent_to_host_driver": 30
+    },
+    {
+      "instruction": 130,
+      "destination": 254,
+      "address": 64,
+      "bytes": 30,
+      "raw_hex": "fffffd00fe170082400053000102030405060708090a0b0c0d0e0f1041aa",
+      "bytes_sent_to_host_driver": 30
+    },
+    {
+      "instruction": 130,
+      "destination": 254,
+      "address": 64,
+      "bytes": 30,
+      "raw_hex": "fffffd00fe170082400053000102030405060708090a0b0c0d0e0f1041aa",
+      "bytes_sent_to_host_driver": 30
+    },
+    {
+      "instruction": 130,
+      "destination": 254,
+      "address": 64,
+      "bytes": 30,
+      "raw_hex": "fffffd00fe170082400053000102030405060708090a0b0c0d0e0f1041aa",
+      "bytes_sent_to_host_driver": 30
+    },
+    {
+      "instruction": 130,
+      "destination": 254,
+      "address": 64,
+      "bytes": 30,
+      "raw_hex": "fffffd00fe170082400053000102030405060708090a0b0c0d0e0f1041aa",
+      "bytes_sent_to_host_driver": 30
+    },
+    {
+      "instruction": 130,
+      "destination": 254,
+      "address": 64,
+      "bytes": 30,
+      "raw_hex": "fffffd00fe170082400053000102030405060708090a0b0c0d0e0f1041aa",
+      "bytes_sent_to_host_driver": 30
+    },
+    {
+      "instruction": 130,
+      "destination": 254,
+      "address": 64,
+      "bytes": 30,
+      "raw_hex": "fffffd00fe170082400053000102030405060708090a0b0c0d0e0f1041aa",
+      "bytes_sent_to_host_driver": 30
+    },
+    {
+      "instruction": 130,
+      "destination": 254,
+      "address": 64,
+      "bytes": 30,
+      "raw_hex": "fffffd00fe170082400053000102030405060708090a0b0c0d0e0f1041aa",
+      "bytes_sent_to_host_driver": 30
+    },
+    {
+      "instruction": 130,
+      "destination": 254,
+      "address": 64,
+      "bytes": 30,
+      "raw_hex": "fffffd00fe170082400053000102030405060708090a0b0c0d0e0f1041aa",
+      "bytes_sent_to_host_driver": 30
+    },
+    {
+      "instruction": 130,
+      "destination": 254,
+      "address": 64,
+      "bytes": 30,
+      "raw_hex": "fffffd00fe170082400053000102030405060708090a0b0c0d0e0f1041aa",
+      "bytes_sent_to_host_driver": 30
+    },
+    {
+      "instruction": 130,
+      "destination": 254,
+      "address": 64,
+      "bytes": 30,
+      "raw_hex": "fffffd00fe170082400053000102030405060708090a0b0c0d0e0f1041aa",
+      "bytes_sent_to_host_driver": 30
+    },
+    {
+      "instruction": 130,
+      "destination": 254,
+      "address": 64,
+      "bytes": 30,
+      "raw_hex": "fffffd00fe170082400053000102030405060708090a0b0c0d0e0f1041aa",
+      "bytes_sent_to_host_driver": 30
+    },
+    {
+      "instruction": 130,
+      "destination": 254,
+      "address": 64,
+      "bytes": 30,
+      "raw_hex": "fffffd00fe170082400053000102030405060708090a0b0c0d0e0f1041aa",
+      "bytes_sent_to_host_driver": 30
+    },
+    {
+      "instruction": 130,
+      "destination": 254,
+      "address": 64,
+      "bytes": 16,
+      "raw_hex": "fffffd00fe0900824000530001021c36",
+      "bytes_sent_to_host_driver": 16
+    },
+    {
+      "instruction": 130,
+      "destination": 254,
+      "address": 64,
+      "bytes": 16,
+      "raw_hex": "fffffd00fe0900824000530003040bba",
+      "bytes_sent_to_host_driver": 16
+    },
+    {
+      "instruction": 130,
+      "destination": 254,
+      "address": 64,
+      "bytes": 16,
+      "raw_hex": "fffffd00fe090082400053000506042e",
+      "bytes_sent_to_host_driver": 16
+    },
+    {
+      "instruction": 130,
+      "destination": 254,
+      "address": 64,
+      "bytes": 16,
+      "raw_hex": "fffffd00fe0900824000530007082022",
+      "bytes_sent_to_host_driver": 16
+    },
+    {
+      "instruction": 130,
+      "destination": 254,
+      "address": 64,
+      "bytes": 16,
+      "raw_hex": "fffffd00fe09008240005300090a2c06",
+      "bytes_sent_to_host_driver": 16
+    },
+    {
+      "instruction": 130,
+      "destination": 254,
+      "address": 64,
+      "bytes": 16,
+      "raw_hex": "fffffd00fe090082400053000b0c3b8a",
+      "bytes_sent_to_host_driver": 16
+    },
+    {
+      "instruction": 130,
+      "destination": 254,
+      "address": 64,
+      "bytes": 16,
+      "raw_hex": "fffffd00fe090082400053000d0e341e",
+      "bytes_sent_to_host_driver": 16
+    },
+    {
+      "instruction": 130,
+      "destination": 254,
+      "address": 64,
+      "bytes": 16,
+      "raw_hex": "fffffd00fe090082400053000f107392",
+      "bytes_sent_to_host_driver": 16
+    },
+    {
+      "instruction": 130,
+      "destination": 254,
+      "address": 64,
+      "bytes": 16,
+      "raw_hex": "fffffd00fe0900824000530001021c36",
+      "bytes_sent_to_host_driver": 16
+    },
+    {
+      "instruction": 130,
+      "destination": 254,
+      "address": 64,
+      "bytes": 16,
+      "raw_hex": "fffffd00fe0900824000530003040bba",
+      "bytes_sent_to_host_driver": 16
+    },
+    {
+      "instruction": 130,
+      "destination": 254,
+      "address": 64,
+      "bytes": 16,
+      "raw_hex": "fffffd00fe090082400053000506042e",
+      "bytes_sent_to_host_driver": 16
+    },
+    {
+      "instruction": 130,
+      "destination": 254,
+      "address": 64,
+      "bytes": 16,
+      "raw_hex": "fffffd00fe0900824000530007082022",
+      "bytes_sent_to_host_driver": 16
+    },
+    {
+      "instruction": 130,
+      "destination": 254,
+      "address": 64,
+      "bytes": 16,
+      "raw_hex": "fffffd00fe09008240005300090a2c06",
+      "bytes_sent_to_host_driver": 16
+    },
+    {
+      "instruction": 130,
+      "destination": 254,
+      "address": 64,
+      "bytes": 16,
+      "raw_hex": "fffffd00fe090082400053000b0c3b8a",
+      "bytes_sent_to_host_driver": 16
+    }
+  ],
+  "standard_health_complete_reads": [
+    {
+      "elapsed_ms": 128.43829998746514,
+      "complete_ids": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16
+      ],
+      "group_size": 2
+    },
+    {
+      "elapsed_ms": 133.60789988655597,
+      "complete_ids": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16
+      ],
+      "group_size": 2
+    },
+    {
+      "elapsed_ms": 129.69799991697073,
+      "complete_ids": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16
+      ],
+      "group_size": 2
+    },
+    {
+      "elapsed_ms": 127.30140006169677,
+      "complete_ids": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16
+      ],
+      "group_size": 2
+    }
+  ],
+  "initial": {
+    "torque": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "error": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "d_gain": [
+      1900,
+      1900,
+      1900,
+      1900,
+      1900,
+      1900,
+      1900,
+      1900,
+      1900,
+      1900,
+      1900,
+      1900,
+      1900,
+      1900,
+      1900,
+      1900
+    ],
+    "i_gain": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "p_gain": [
+      2100,
+      2100,
+      2100,
+      2100,
+      2100,
+      2100,
+      2100,
+      2100,
+      2100,
+      2100,
+      2100,
+      2100,
+      2100,
+      2100,
+      2100,
+      2100
+    ],
+    "watchdog": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "current_cap": [
+      2352,
+      2352,
+      2352,
+      2352,
+      2352,
+      2352,
+      2352,
+      2352,
+      2352,
+      2352,
+      2352,
+      2352,
+      2352,
+      2352,
+      2352,
+      2352
+    ],
+    "acceleration": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "velocity": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "goal": [
+      2704,
+      3242,
+      2973,
+      2512,
+      2970,
+      1954,
+      3292,
+      1820,
+      3122,
+      2009,
+      3119,
+      1836,
+      2996,
+      2249,
+      3236,
+      1888
+    ],
+    "current": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "position": [
+      2704,
+      3242,
+      2973,
+      2512,
+      2970,
+      1954,
+      3292,
+      1820,
+      3122,
+      2009,
+      3119,
+      1836,
+      2996,
+      2249,
+      3236,
+      1888
+    ],
+    "voltage": [
+      50,
+      50,
+      50,
+      50,
+      50,
+      50,
+      50,
+      51,
+      50,
+      50,
+      50,
+      50,
+      50,
+      50,
+      50,
+      50
+    ],
+    "temperature": [
+      24,
+      24,
+      25,
+      27,
+      24,
+      24,
+      24,
+      27,
+      24,
+      25,
+      25,
+      28,
+      23,
+      23,
+      24,
+      26
+    ]
+  },
+  "start_angle_policy": "valid16 encoder values; outside-range return only; final target unchanged",
+  "initial_outside_ticks": [
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    16.0,
+    23.30382487201723,
+    0.0,
+    0.0,
+    0.0,
+    7.3038248720172305,
+    0.0,
+    0.0,
+    0.0,
+    0.0
+  ],
+  "start_mode": "preload_OFF_then_enable",
+  "planned_goals": 377,
+  "failed_raw_packets": [
+    {
+      "comm": -3002,
+      "received_bytes": 77,
+      "declared_bytes": 94,
+      "length_complete": false,
+      "raw_hex": "fffffd0004570055000000000002000020b004e803400632006c07000034080000000000000000000000000000750330095e0100000000000000000000d0090000342c00010000000001000000",
+      "elapsed_ms": 58.72680002357811,
+      "crc_matches": null
+    },
+    {
+      "comm": -3001,
+      "received_bytes": 0,
+      "declared_bytes": null,
+      "length_complete": false,
+      "raw_hex": "",
+      "elapsed_ms": 45.714100007899106,
+      "crc_matches": null
+    },
+    {
+      "comm": -3002,
+      "received_bytes": 17,
+      "declared_bytes": 94,
+      "length_complete": false,
+      "raw_hex": "fffffd000b5700550000000000020000e4",
+      "elapsed_ms": 45.6024999730289,
+      "crc_matches": null
+    }
+  ],
+  "idle_read_retries": [
+    "ID4 Sync READ comm=-3002",
+    "ID1 Sync READ comm=-3001"
+  ],
+  "read_failures": [
+    {
+      "address": 64,
+      "communication": -3002,
+      "device_error": 0,
+      "recovered": false,
+      "details": {
+        "completed_ids": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10
+        ],
+        "requested_ids": [
+          11,
+          12
+        ],
+        "health_reply_group_size": 2,
+        "fast_sync_read": false,
+        "standard_sync_read": true,
+        "first_incomplete_id": 11,
+        "device_error_id": null,
+        "receive_window_ms": 40.0,
+        "received_data_bytes": 0,
+        "expected_data_bytes": 83
+      },
+      "time": 972292.9786781,
+      "attempt": 1,
+      "elapsed_ms": 196.64869992993772,
+      "quiet_resynchronization": {
+        "status": "stopped",
+        "discarded_bytes": 0,
+        "observations": [
+          {
+            "elapsed_ms": 0.010299962013959885,
+            "available_bytes": 0
+          },
+          {
+            "elapsed_ms": 2.682599937543273,
+            "available_bytes": 0
+          }
+        ],
+        "elapsed_ms": 3.2915000338107347,
+        "error": "Shared200ms expired during READ resynchronization; no target advance"
+      },
+      "recovery_policy": "shared200ms_quiet_and_two_complete_QPC_v2_20261029"
+    }
+  ],
+  "error": "Shared200ms expired during READ resynchronization; no target advance",
+  "serial_port_closed": true
+}

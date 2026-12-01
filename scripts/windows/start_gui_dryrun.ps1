@@ -282,6 +282,7 @@ try {
     Wait-ForLogText -Entry $cameraManager -ExpectedText 'Camera manager ready: /cube/list_cameras and /cube/set_camera_enabled.'
     Write-Stage '카메라 관리 서비스 준비 완료 (GUI 버튼에서 시작 가능)'
 
+    $env:MIDDLEWARE_BRIDGE_GUI_ROOT = $repositoryRoot
     $tauri = Start-ManagedProcess `
         -Name 'tauri_desktop' `
         -FilePath $cargo `
@@ -294,8 +295,16 @@ try {
         throw "Tauri 앱이 시작 중 종료되었습니다. 로그: $($tauri.Stderr)"
     }
 
+    $relativeLeapSourceRoot = $null
+    if ($RealExecution) {
+        Push-Location -LiteralPath $repositoryRoot
+        try { $relativeLeapSourceRoot = Resolve-Path -LiteralPath $LeapSourceRoot -Relative }
+        finally { Pop-Location }
+    }
     $session = @{
         repository_root = $repositoryRoot
+        real_execution = [bool]$RealExecution
+        leap_source_root = $relativeLeapSourceRoot
         started_at_utc = [DateTime]::UtcNow.ToString('o')
         processes = @($script:ManagedProcesses | ForEach-Object {
             $_.Process.Refresh()

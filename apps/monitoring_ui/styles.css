@@ -354,3 +354,5 @@ h2 { font-weight: 740; letter-spacing: -.035em; }
 .signal-card, .signal-card.topic-signal, .events-panel { border-top: 1px solid var(--line); }
 .topic-signal .signal-heading, .topic-signal > strong, .topic-signal .topic-led { color: var(--teal); }
 .topic-signal .topic-led { background: var(--teal); }
+
+#leap-recovery[hidden], #restart-leap-button[hidden] { display: none; }

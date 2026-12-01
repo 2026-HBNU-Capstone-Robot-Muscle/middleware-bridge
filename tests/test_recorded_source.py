@@ -407,11 +407,17 @@ class SourceReplayTests(unittest.TestCase):
         from leap_hand_control.recorded_runtime import SourceRuntime
         import calibrated_two_full_health_20261028 as calibrated
 
-        timeout_message = 'Complete Sync READ exceeded shared200ms'
-        for case in ('single_timeout', 'repeated_timeout', 'device_error'):
+        timeout_message = 'ID4 Sync READ comm=-3002'
+        cases = (
+            ('single_timeout', (2,), 4),
+            ('timeout_after_one_clean_read', (2, 4), 6),
+            ('repeated_timeout', (2, 3, 4, 5), 5),
+            ('device_error', (2,), 3),
+        )
+        for case, timeout_reads, last_read in cases:
             with self.subTest(case=case):
                 fake_bus, made = self.runtime_bus_class()
-                stop, samples = Event(), []
+                stop, samples, read_states = Event(), [], []
 
                 class Bus(fake_bus):
                     def __init__(bus, *args):
@@ -421,21 +427,28 @@ class SourceReplayTests(unittest.TestCase):
 
                     def snapshot(bus):
                         bus.read_count += 1
-                        if bus.read_count == 2 and case == 'device_error':
+                        if bus.read_count in timeout_reads:
+                            raise TimeoutError(timeout_message)
+                        if bus.read_count == 3 and case == 'device_error':
                             raise RuntimeError('Motor device error')
-                        if bus.read_count == 2 or (bus.read_count == 3 and case == 'repeated_timeout'):
-                            raise RuntimeError(timeout_message)
-                        if bus.read_count == 4:
+                        if bus.read_count == last_read:
                             stop.set()
                         return super().snapshot()
 
                 runtime = SourceRuntime(self.assets.root, expected_port='VIRTUAL')
                 recovery = NS(PauseBus=Bus, FAST_SAMPLE=calibrated.sample, sample=calibrated.sample)
-                expected_error = (
-                    None if case == 'single_timeout' else
-                    'Motor device error' if case == 'device_error' else timeout_message)
+                expected_error = {
+                    'device_error': 'Motor device error',
+                    'repeated_timeout': 'Idle READ recovery exhausted',
+                }.get(case)
+
+                def sync_snapshot(bus, _):
+                    read_states.append(runtime.communication_status(None)['active'])
+                    return Bus.snapshot(bus)
+
                 with patch('leap_hand_control.recorded_runtime.full_sync_snapshot',
-                           side_effect=lambda bus, _: Bus.snapshot(bus)), \
+                           side_effect=sync_snapshot), \
+                        patch('combined_quiet_reserve_20261029.quiet'), \
                         patch.object(runtime.assets, 'recovery_controller', return_value=recovery), \
                         patch('final_grip_single_instance_20261116.SingleInstance',
                               return_value=contextlib.nullcontext()):
@@ -443,7 +456,9 @@ class SourceReplayTests(unittest.TestCase):
                     with check:
                         runtime.run(stop, Queue(), samples.append, lambda _: None, lambda _: None)
                 bus = made[0]
-                self.assertEqual(len(samples), 3 if expected_error is None else 1)
+                self.assertEqual(bus.read_count, last_read)
+                self.assertEqual(read_states, [False] + [True] * (last_read - 2))
+                self.assertEqual(len(samples), 1 if expected_error else 2)
                 self.assertEqual(bus.writes, [])
                 self.assertTrue(bus.closed)
                 self.assertTrue(runtime.shutdown_confirmed)
@@ -534,11 +549,14 @@ class SourceReplayTests(unittest.TestCase):
                 if ('accepted_start_goal' in bus.report and np.any(bus.state['torque'])
                         and key is not None and key not in injected):
                     injected.add(key)
-                    runtime.communication.missing(time.monotonic())
-                    raise controller.LinkReadFailure('Injected READ failure in '+key)
+                    bus.inject_delay = True
+                    bus._motion_operation()
                 return fake.snapshot(bus)
 
             def _motion_operation(bus):
+                if getattr(bus, 'inject_delay', False):
+                    bus.inject_delay = False
+                    raise RuntimeError('Complete Sync READ exceeded shared200ms')
                 return fake.snapshot(bus), 0, 0, {}
 
             def write(bus, address, size, values):
@@ -582,6 +600,7 @@ class SourceReplayTests(unittest.TestCase):
         self.assertEqual(injected, {'entry', 'G_hold', 'horizontal', 'vertical', 'face_route'})
         events = made[0].report['communication_pause_events']
         self.assertEqual(len(events), 5)
+        self.assertTrue(all([a['method'] for a in e['attempts']] == ['full16_sync'] * 2 for e in events))
         self.assertTrue(all(e['status']=='resumed' and e['clean_reads']==2 for e in events))
         self.assertTrue(all(e['completed_goals_before']==e['completed_goals_after'] for e in events))
         for prefix, kind in (('ros_2_h_', 'horizontal'), ('ros_3_v_', 'vertical'),
