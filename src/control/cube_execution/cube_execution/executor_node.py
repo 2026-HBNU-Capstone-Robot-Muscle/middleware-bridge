@@ -16,6 +16,8 @@ from rclpy.action import (
 from rclpy.callback_groups import ReentrantCallbackGroup
 from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
+from serial.tools.list_ports import comports
+from std_msgs.msg import Bool
 from cube_execution.calibration import validate_calibration_file
 from cube_execution.action_call import call_action, positive_seconds
 from system_interfaces.action import (
@@ -23,12 +25,14 @@ from system_interfaces.action import (
 from system_interfaces.msg import (
     CubeExecutionStatus, CubeSolution, OpenLoopPolicyState)
 from leap_hand_control.observation_builder import LeapObservationBuilder
+from leap_hand_control.recorded_orientation import FACE_UP_PRIMITIVE, NOMINAL_SECONDS, route_to_up
 
 
 _MOVE_PATTERN = re.compile(r"^[URFDLB](?:2|')?$")
 _FACES = 'URFDLB'
 _MAX_SAVED_SOLUTIONS = 32
 _WORKFLOW_ID = 'two_hand_layer_turn_v1'
+_REQUIRED_HAND_PORTS = {'COM5', 'COM6'}
 _POLICY_BY_HAND = {
     'leap_hand': 'leap_faceup_v1',
     'custom_hand': 'custom_finger_ppo_v1',
@@ -54,6 +58,9 @@ def validate_solution(solution):
     if (len(facelets) != 54 or any(face not in _FACES for face in facelets)
             or any(facelets.count(face) != 9 for face in _FACES)):
         return 'INVALID_SOLUTION', 'facelets는 URFDLB 각 9개, 총 54자여야 합니다.'
+
+    if facelets[4::9] != _FACE_ORDER:
+        return 'INVALID_SOLUTION', 'facelets의 중앙 스티커는 URFDLB 순서여야 합니다.'
 
     invalid_moves = [move for move in solution.moves if not _MOVE_PATTERN.fullmatch(move)]
     if invalid_moves:
@@ -142,6 +149,8 @@ class CubeSequenceExecutor(Node):
             self.get_parameter('policy_timeout_s').value, 'policy_timeout_s')
         self._cancel_timeout_s = positive_seconds(
             self.get_parameter('cancel_timeout_s').value, 'cancel_timeout_s')
+        self.declare_parameter('real_execution_enabled', False)
+        self._real_execution_enabled = self.get_parameter('real_execution_enabled').value
         self.declare_parameter('calibration_file', '')
         calibration_file = self.get_parameter('calibration_file').value
         self._calibration_errors = validate_calibration_file(calibration_file)
@@ -173,8 +182,22 @@ class CubeSequenceExecutor(Node):
             cancel_callback=self._cancel_request,
             callback_group=self._callback_group,
         )
+        self._real_mode_ready_publisher = self.create_publisher(
+            Bool, '/cube/real_mode_ready', 1)
+        self._real_mode_ready_timer = self.create_timer(
+            1.0, self._publish_real_mode_readiness)
         self.get_logger().info(
             'Ready: /cube/execute_solution; dry-run dispatches semantic steps to both hand endpoints')
+
+    def _publish_real_mode_readiness(self):
+        # This signal reports port presence. Real goals are checked separately.
+        try:
+            connected_ports = {port.device.upper() for port in comports()}
+        except OSError as exc:
+            self.get_logger().warning(f'Could not enumerate serial ports: {exc}')
+            connected_ports = set()
+        self._real_mode_ready_publisher.publish(
+            Bool(data=_REQUIRED_HAND_PORTS.issubset(connected_ports)))
 
     def _goal_request(self, _goal_request):
         with self._execution_busy_lock:
@@ -253,15 +276,22 @@ class CubeSequenceExecutor(Node):
                 total_moves=len(solution.moves))
 
         if not goal.dry_run:
-            if self._calibration_errors:
+            if not self._real_execution_enabled:
                 return self._fail(
-                    goal_handle, result, workflow_id, 'CALIBRATION_INCOMPLETE',
-                    '실제 구동 calibration 검증이 완료되지 않았습니다: '
-                    + '; '.join(self._calibration_errors))
-            return self._fail(
-                goal_handle, result, workflow_id, 'EXECUTION_DISABLED',
-                'calibration 기록은 통과했지만 실제 모터 드라이버와 안전 정지 adapter는 아직 구현되지 않았습니다.',
-                total_moves=len(solution.moves))
+                    goal_handle, result, workflow_id, 'EXECUTION_DISABLED',
+                    '큐브 실행기의 실물 구동 옵션이 꺼져 있습니다.')
+            if goal.run_pretrained_policies:
+                return self._fail(
+                    goal_handle, result, workflow_id, 'INVALID_EXECUTION_MODE',
+                    '실물 실행은 LEAP 저장 경로와 Custom Hand 실기 제어기를 사용합니다.')
+            unavailable = [
+                hand_id for hand_id, client in self._hand_clients.items()
+                if not client.wait_for_server(timeout_sec=0.5)
+            ]
+            if unavailable:
+                return self._fail(
+                    goal_handle, result, workflow_id, 'HAND_NOT_READY',
+                    '연결되지 않은 실물 액션 서버: ' + ', '.join(unavailable))
 
         if goal.run_pretrained_policies:
             state_error = self._validate_open_loop_state(
@@ -288,6 +318,7 @@ class CubeSequenceExecutor(Node):
             previous_goal_face = ''
 
         plan = compile_workflow(solution.moves)
+        face_direction_order = solution.facelets[4::9]
         result.completed_steps = 0
         result.completed_moves = 0
         total_moves = len(solution.moves)
@@ -327,7 +358,8 @@ class CubeSequenceExecutor(Node):
                 primitive_id=step['primitive_id'],
                 message=('고정 사전학습 모델의 dry-run 추론과 hand primitive를 실행합니다.'
                          if goal.run_pretrained_policies else
-                         'hand primitive dry-run을 실행합니다. 모터 명령은 비활성화되어 있습니다.'))
+                         'hand primitive dry-run을 실행합니다. 모터 명령은 비활성화되어 있습니다.'
+                         if goal.dry_run else '실물 hand primitive의 완료를 기다립니다.'))
             self._publish_feedback(goal_handle, status)
 
             if goal.run_pretrained_policies:
@@ -390,6 +422,10 @@ class CubeSequenceExecutor(Node):
                 self._publish_feedback(goal_handle, policy_status)
                 step['policy_id'] = policy_id
                 step['policy_action_values'] = action_values
+            else:
+                step['face_direction_order'] = face_direction_order
+                step['target_face_direction_index'] = face_direction_order.index(
+                    step['target_face'])
 
             hand_result, error_message = await self._dispatch_step(
                 goal_handle, goal, result, step_index, step)
@@ -445,6 +481,11 @@ class CubeSequenceExecutor(Node):
                 result.target_face_direction_indices_after.append(target_direction_after)
                 previous_goal_face = step['target_face']
 
+            if (not goal.run_pretrained_policies
+                    and step['primitive_id'] == FACE_UP_PRIMITIVE):
+                _, face_direction_order = route_to_up(
+                    face_direction_order, step['target_face'])
+
             result.completed_steps = step_index
             if step['primitive_id'] == 'rotate_upper_layer':
                 result.completed_moves = step['move_index']
@@ -497,13 +538,19 @@ class CubeSequenceExecutor(Node):
             'target_face_direction_index', 0)
         request.clockwise_quarter_turns = step['clockwise_quarter_turns']
         request.primitive_id = step['primitive_id']
-        request.dry_run = True
+        request.dry_run = parent_goal.dry_run
         request.policy_id = step.get('policy_id', '')
         request.policy_action_values = step.get('policy_action_values', [])
 
+        timeout_s = self._hand_timeout_s
+        if not request.dry_run and request.primitive_id == FACE_UP_PRIMITIVE:
+            route, _ = route_to_up(request.face_direction_order, request.target_face)
+            recorded_timeout_s = sum(NOMINAL_SECONDS[kind] + 0.3 for kind in route) + 300.0
+            timeout_s = max(timeout_s, 900.0, recorded_timeout_s)
+
         return await self._call_child(
             client, request, parent_goal_handle, 'HAND',
-            self._hand_timeout_s, ExecuteHandPrimitive.Result)
+            timeout_s, ExecuteHandPrimitive.Result)
 
     async def _infer_policy(
             self, parent_goal_handle, parent_goal, parent_result, step_index,

@@ -99,6 +99,109 @@ class AdapterTests(unittest.TestCase):
         self.assertEqual(core.state, 'FAULT')
         self.assertIsNone(core.sample)
 
+    def test_recorded_stale_snapshot_waits_for_fresh_read_without_accepting_motion(self):
+        class RecordedBackend(MockBackend):
+            asynchronous = True
+            recorded_mode = True
+
+            def __init__(self):
+                super().__init__()
+                self.current_time = 0.
+                self.last_sample_published_at = 0.
+
+            def clock(self):
+                return self.current_time
+
+            def communication_status(self, now):
+                return dict(active=False, read_in_progress=False,
+                            last_sample_published_at=self.last_sample_published_at)
+
+        backend = RecordedBackend()
+        core = HandAdapter(backend)
+        core.tick(0.)
+        stale = backend.read(0.)
+        backend.read = lambda now: stale
+        backend.current_time = .39
+        core.tick(.39)
+        self.assertEqual(core.state, 'IDLE')
+        self.assertTrue(core.communication_recovering)
+        self.assertIsNone(core.sample)
+        with self.assertRaises(AdapterError) as caught:
+            core.submit(command(dry_run=False), Future())
+        self.assertEqual(caught.exception.code, 'HAND_NOT_READY')
+
+        backend.read = lambda now: replace(stale, acquired_at=now)
+        backend.last_sample_published_at = .41
+        backend.current_time = .41
+        core.tick(.41)
+        self.assertEqual(core.state, 'IDLE')
+        self.assertFalse(core.communication_recovering)
+        self.assertEqual(core.sample.acquired_at, .41)
+
+    def test_recorded_stale_snapshot_recovery_is_bounded(self):
+        class RecordedBackend(MockBackend):
+            asynchronous = True
+            recorded_mode = True
+
+            def __init__(self):
+                super().__init__()
+                self.current_time = 0.
+
+            def clock(self):
+                return self.current_time
+
+            def communication_status(self, now):
+                return dict(active=False, read_in_progress=False,
+                            last_sample_published_at=0.)
+
+        backend = RecordedBackend()
+        stale = backend.read(0.)
+        backend.read = lambda now: stale
+        core = HandAdapter(backend)
+        core.tick(0.)
+        backend.current_time = .39
+        core.tick(.39)
+        backend.current_time = 10.6
+        core.tick(10.6)
+        self.assertEqual(core.state, 'FAULT')
+        self.assertIn('bounded recovery deadline', core.error)
+        self.assertIsNone(core.sample)
+
+    def test_late_recorded_read_is_not_faulted_before_source_recovery(self):
+        class RecordedBackend(MockBackend):
+            asynchronous = True
+            recorded_mode = True
+
+            def __init__(self):
+                super().__init__()
+                self.current_time = 0.
+
+            def clock(self):
+                return self.current_time
+
+            def communication_status(self, now):
+                return dict(active=False, read_in_progress=True,
+                            read_started_at=0., read_deadline=.2)
+
+        backend = RecordedBackend()
+        stale = backend.read(0.)
+        backend.read = lambda now: stale
+        core = HandAdapter(backend)
+        core.tick(0.)
+        backend.current_time = .39
+        core.tick(.39)
+        self.assertEqual(core.state, 'IDLE')
+        self.assertTrue(core.communication_recovering)
+        self.assertIsNone(core.sample)
+        with self.assertRaises(AdapterError) as caught:
+            core.submit(command(dry_run=False), Future())
+        self.assertEqual(caught.exception.code, 'HAND_NOT_READY')
+
+        backend.current_time = 10.21
+        core.tick(10.21)
+        self.assertEqual(core.state, 'FAULT')
+        self.assertIn('Bounded motor READ wait expired', core.error)
+
     def test_motor_error_and_low_voltage_fault(self):
         for bad in (dict(errors=(1,)+(0,)*15), dict(voltage_v=(3.7,)*16)):
             backend = MockBackend(); sample = replace(backend.read(0.), **bad)

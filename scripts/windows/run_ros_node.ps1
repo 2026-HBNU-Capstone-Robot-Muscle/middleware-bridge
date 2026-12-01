@@ -13,7 +13,11 @@
 
     [int]$CameraHeight = 720,
 
-    [string]$CameraFps = '30.0'
+    [string]$CameraFps = '30.0',
+    [switch]$RealExecution,
+    [string]$LeapSourceRoot,
+    [string]$CalibrationFile,
+    [string]$WristCalibration
 )
 
 $ErrorActionPreference = 'Stop'
@@ -31,6 +35,15 @@ $env:RCUTILS_COLORIZED_OUTPUT = '0'
 $rosArgs = @()
 if ($CameraIndex -ge 0) {
     $rosArgs = @('--ros-args', '-p', "camera_index:=$CameraIndex", '-p', "camera_backend:=$CameraBackend", '-p', "width:=$CameraWidth", '-p', "height:=$CameraHeight", '-p', "camera_fps:=$CameraFps")
+}
+
+if ($RealExecution) {
+    $rosArgs = switch ($Package) {
+        'leap_hand_control' { '--ros-args', '-p', 'hardware_enabled:=true', '-p', 'port:=COM6', '-p', "recorded_source_root:=$LeapSourceRoot" }
+        'custom_hand_control' { '--ros-args', '-p', 'hardware_enabled:=true', '-p', 'allow_provisional:=true', '-p', "wrist_calibration:=$WristCalibration" }
+        'cube_execution' { '--ros-args', '-p', 'real_execution_enabled:=true', '-p', "calibration_file:=$CalibrationFile" }
+        default { throw "실물 실행 옵션을 지원하지 않는 노드입니다: $Package" }
+    }
 }
 
 Write-Output "ROS 노드 시작: $Package / $Executable"

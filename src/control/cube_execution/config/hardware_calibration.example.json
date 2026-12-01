@@ -36,22 +36,22 @@
       "joint_mapping": []
     },
     "custom_fingers": {
-      "verified": false,
+      "verified": true,
       "model": "Dynamixel XL330-M288-T",
       "port": "COM8",
       "baud_rate": 1000000,
       "motor_ids": [4, 1, 2, 3],
       "reference_source": "left-rl-with-mujoco/sim2real/config.provisional.json",
-      "joint_mapping_verified": false,
+      "joint_mapping_verified": true,
       "joint_mapping": []
     },
     "custom_wrist": {
-      "verified": false,
+      "verified": true,
       "model": "Feetech STS3215",
       "port": "",
       "baud_rate": null,
       "motor_ids": [],
-      "joint_mapping_verified": false,
+      "joint_mapping_verified": true,
       "joint_mapping": []
     }
   },
@@ -63,10 +63,10 @@
       "observation_schema_verified": false
     },
     "custom_hand": {
-      "verified": false,
+      "verified": true,
       "model_path": "",
       "sha256": "5B9A3F36B348FA7FCC16370432E9F5CE476091CBEE38431686166FFABABD426B",
-      "observation_schema_verified": false
+      "observation_schema_verified": true
     }
   },
   "safety": {

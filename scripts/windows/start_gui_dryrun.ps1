@@ -7,7 +7,11 @@
     [ValidateRange(1, 4320)]
     [int]$CameraHeight = 720,
     [ValidateRange(1, 240)]
-    [double]$CameraFps = 30.0
+    [double]$CameraFps = 30.0,
+    [switch]$RealExecution,
+    [string]$LeapSourceRoot,
+    [string]$CalibrationFile,
+    [string]$WristCalibration
 )
 
 $ErrorActionPreference = 'Stop'
@@ -171,6 +175,19 @@ function Test-PreviousSessionActive {
 }
 
 try {
+    if ($RealExecution) {
+        if (-not $LeapSourceRoot -or -not $CalibrationFile -or -not $WristCalibration) {
+            throw '실물 실행에는 -LeapSourceRoot, -CalibrationFile, -WristCalibration이 필요합니다.'
+        }
+        $LeapSourceRoot = (Resolve-Path -LiteralPath $LeapSourceRoot).Path
+        $CalibrationFile = (Resolve-Path -LiteralPath $CalibrationFile).Path
+        $WristCalibration = (Resolve-Path -LiteralPath $WristCalibration).Path
+        if (-not (Test-Path -LiteralPath $LeapSourceRoot -PathType Container) -or
+            -not (Test-Path -LiteralPath $CalibrationFile -PathType Leaf) -or
+            -not (Test-Path -LiteralPath $WristCalibration -PathType Leaf)) {
+            throw '실물 실행 자료는 LEAP 자료 폴더와 두 보정 JSON 파일이어야 합니다.'
+        }
+    }
     if (Test-PreviousSessionActive) {
         throw "이 실행기 세션이 이미 켜져 있습니다. 먼저 저장소 루트의 stop.bat을 실행하세요."
     }
@@ -232,6 +249,13 @@ try {
             'run', 'powershell.exe', '-NoProfile', '-ExecutionPolicy', 'Bypass',
             '-File', $rosRunner, '-Package', $spec.Package, '-Executable', $spec.Executable
         )
+        if ($RealExecution) {
+            switch ($spec.Package) {
+                'leap_hand_control' { $runnerArguments += @('-RealExecution', '-LeapSourceRoot', $LeapSourceRoot) }
+                'custom_hand_control' { $runnerArguments += @('-RealExecution', '-WristCalibration', $WristCalibration) }
+                'cube_execution' { $runnerArguments += @('-RealExecution', '-CalibrationFile', $CalibrationFile) }
+            }
+        }
         $node = Start-ManagedProcess `
             -Name $spec.Name `
             -FilePath $pixi `

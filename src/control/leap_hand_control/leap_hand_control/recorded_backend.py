@@ -25,6 +25,7 @@ class RecordedMotionBackend:
         self.startup_timeout, self.stop_timeout = startup_timeout, stop_timeout
         self.lock = RLock()
         self.requests, self.samples = Queue(), deque(maxlen=8)
+        self.last_sample_published_at = None
         self.stop_event, self.ready_event = Event(), Event()
         self.thread = None
         self.runtime = None
@@ -44,6 +45,7 @@ class RecordedMotionBackend:
     def _sample(self, value):
         with self.lock:
             self.samples.append(value)
+            self.last_sample_published_at = self.clock()
 
     def _completed(self, token):
         with self.lock:
@@ -175,7 +177,9 @@ class RecordedMotionBackend:
                 raise AdapterError('HAND_FAULT', str(self.error))
             runtime = self.runtime
         getter = getattr(runtime, 'communication_status', None)
-        status = getter(now) if getter is not None else dict(active=False, read_in_progress=False)
+        status = getter(now) if getter is not None else dict(active=False, read_in_progress=False, idle_recovery_available=False)
+        with self.lock:
+            status['last_sample_published_at'] = self.last_sample_published_at
         if status.get('error'):
             raise AdapterError('HAND_FAULT', status['error'])
         return status

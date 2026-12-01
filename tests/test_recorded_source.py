@@ -19,6 +19,56 @@ sys.path.insert(0, str(ROOT/'src/control/leap_hand_control'))
 from leap_hand_control.recorded_assets import RecordedAssets, MANIFEST_PATH
 
 
+class IdleTelemetryTests(unittest.TestCase):
+    def test_one_request_and_all_sixteen_checked_replies(self):
+        from unittest.mock import Mock
+        from leap_hand_control.recorded_runtime import full_sync_snapshot
+        for failure in ('none', 'timeout', 'device', 'partial'):
+            with self.subTest(failure=failure):
+                bus = Mock()
+                bus.packet.syncReadTx.return_value = 0
+                def read(port, motor, size):
+                    if motor == 9 and failure != 'none':
+                        return ([], -3001, 0) if failure == 'timeout' else ([], 0, int(failure == 'device'))
+                    return [motor] + [0] * 82, 0, 0
+                bus.packet.readRx.side_effect = read
+                if failure == 'none':
+                    sample = full_sync_snapshot(bus, [('torque', 64, 1)])
+                    self.assertEqual(sample['torque'].tolist(), list(range(1, 17)))
+                else:
+                    error = TimeoutError if failure == 'timeout' else RuntimeError
+                    with self.assertRaisesRegex(error, 'ID9'):
+                        full_sync_snapshot(bus, [('torque', 64, 1)])
+                bus.packet.syncReadTx.assert_called_once_with(bus.port, 64, 83, list(range(1, 17)), 16, False)
+                self.assertFalse(bus.port.is_using)
+
+
+class TorqueVerificationTests(unittest.TestCase):
+    def test_requires_sixteen_zero_torque_replies(self):
+        from unittest.mock import Mock
+        from leap_hand_control.recorded_runtime import verify_sync_off
+        fields = [('torque', 64, 1), ('error', 70, 1)]
+        for mode in ('all_off', 'torque_on', 'hardware_error', 'missing_13'):
+            with self.subTest(mode=mode):
+                bus, report = Mock(), {}
+                bus.packet.syncReadTx.return_value = 0
+                def read(port, motor, size):
+                    if motor == 13 and mode == 'missing_13':
+                        return [], -3001, 0
+                    data = bytearray(size)
+                    if motor == 13:
+                        data[0] = mode == 'torque_on'
+                        data[6] = mode == 'hardware_error'
+                    return data, 0, 0
+                bus.packet.readRx.side_effect = read
+                unknown = verify_sync_off(bus, fields, report)
+                expected = [] if mode == 'all_off' else [13]
+                if mode == 'missing_13':
+                    expected = list(range(1, 17))
+                self.assertEqual(unknown, expected)
+                self.assertEqual(report['independent_shutdown_checks'][0]['verified'], not expected)
+
+
 class AssetRejectionTests(unittest.TestCase):
     def test_edited_manifest_rejected_before_external_code_import(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -27,6 +77,18 @@ class AssetRejectionTests(unittest.TestCase):
             target.write_text('{}', encoding='utf-8')
             with self.assertRaisesRegex(ValueError, 'pinned'):
                 RecordedAssets(folder)
+
+
+def fake_sync_transport(bus, fields):
+    bus.port = NS(setPacketTimeoutMillis=lambda ms: None, is_using=False)
+    bus.packet.syncReadTx = lambda *args: 0
+    def read(port, motor, size):
+        payload = bytearray(size)
+        for key, address, width in fields:
+            value = int(bus.state[key][motor-1]) % (1 << (8*width))
+            payload[address-64:address-64+width] = value.to_bytes(width, 'little')
+        return payload, 0, 0
+    bus.packet.readRx = read
 
 
 class SourceReplayTests(unittest.TestCase):
@@ -281,7 +343,7 @@ class SourceReplayTests(unittest.TestCase):
                 bus.controlled = False
                 bus.closed = False
                 bus.packet = NS(ping=lambda port, motor: (1240, 0, 0))
-                bus.port = object()
+                fake_sync_transport(bus, self.pose.FIELDS)
                 report['port'] = 'VIRTUAL'
                 made.append(bus)
             def read(bus, motor, address, size=1):
@@ -298,6 +360,21 @@ class SourceReplayTests(unittest.TestCase):
         # Requested face is already up: prepare G without rotation.
         pending.put((1, (), {'target_face': 'U', 'face_direction_order': 'URFDLB'}))
         clock, original_loop = self.Clock(), self.pose.run_pose
+        class TimedBus(Bus):
+            def __init__(bus, *args):
+                super().__init__(*args)
+                tx = bus.packet.syncReadTx
+                def timed_tx(*args):
+                    clock.sleep(.04)
+                    return tx(*args)
+                bus.packet.syncReadTx = timed_tx
+
+            def snapshot(bus):
+                if bus.report.get('off_preload_confirmation', {}).get('accepted') is False:
+                    clock.sleep(.123)
+                return super().snapshot()
+
+        Bus = TimedBus
         runtime = SourceRuntime(self.assets.root, expected_port='VIRTUAL')
         def ready(grip):
             self.assertEqual(made[0].writes, [])
@@ -316,11 +393,96 @@ class SourceReplayTests(unittest.TestCase):
                 contextlib.redirect_stdout(io.StringIO()):
             runtime.run(stop, pending, samples.append, done, ready)
         self.assertEqual(completed, [1])
+        preload = made[0].report['off_preload_confirmation']
+        self.assertTrue(preload['accepted'])
+        self.assertEqual(len(made[0].report['off_preload_snapshots']), 3)
+        self.assertAlmostEqual(preload['elapsed_seconds'], .16)
         self.assertTrue(runtime.shutdown_confirmed)
         self.assertTrue(made[0].closed)
         self.assertTrue(samples)
         self.assertEqual(made[0].report['requested_commands'][0]['target_face'], 'U')
         self.assertEqual(sum(a == 64 and np.all(v) for a, v in made[0].writes), 1)
+
+    def test_idle_read_deadline_recovery_requires_two_complete_samples(self):
+        from leap_hand_control.recorded_runtime import SourceRuntime
+        import calibrated_two_full_health_20261028 as calibrated
+
+        timeout_message = 'Complete Sync READ exceeded shared200ms'
+        for case in ('single_timeout', 'repeated_timeout', 'device_error'):
+            with self.subTest(case=case):
+                fake_bus, made = self.runtime_bus_class()
+                stop, samples = Event(), []
+
+                class Bus(fake_bus):
+                    def __init__(bus, *args):
+                        super().__init__(*args)
+                        bus.read_count = 0
+                        bus._read_recovery_times = []
+
+                    def snapshot(bus):
+                        bus.read_count += 1
+                        if bus.read_count == 2 and case == 'device_error':
+                            raise RuntimeError('Motor device error')
+                        if bus.read_count == 2 or (bus.read_count == 3 and case == 'repeated_timeout'):
+                            raise RuntimeError(timeout_message)
+                        if bus.read_count == 4:
+                            stop.set()
+                        return super().snapshot()
+
+                runtime = SourceRuntime(self.assets.root, expected_port='VIRTUAL')
+                recovery = NS(PauseBus=Bus, FAST_SAMPLE=calibrated.sample, sample=calibrated.sample)
+                expected_error = (
+                    None if case == 'single_timeout' else
+                    'Motor device error' if case == 'device_error' else timeout_message)
+                with patch('leap_hand_control.recorded_runtime.full_sync_snapshot',
+                           side_effect=lambda bus, _: Bus.snapshot(bus)), \
+                        patch.object(runtime.assets, 'recovery_controller', return_value=recovery), \
+                        patch('final_grip_single_instance_20261116.SingleInstance',
+                              return_value=contextlib.nullcontext()):
+                    check = self.assertRaisesRegex(RuntimeError, expected_error) if expected_error else contextlib.nullcontext()
+                    with check:
+                        runtime.run(stop, Queue(), samples.append, lambda _: None, lambda _: None)
+                bus = made[0]
+                self.assertEqual(len(samples), 3 if expected_error is None else 1)
+                self.assertEqual(bus.writes, [])
+                self.assertTrue(bus.closed)
+                self.assertTrue(runtime.shutdown_confirmed)
+
+    def test_startup_preflight_recovers_one_read_deadline_without_writes(self):
+        from leap_hand_control.recorded_runtime import SourceRuntime
+
+        fake_bus, made = self.runtime_bus_class()
+        stop, samples, ready = Event(), [], []
+        class Bus(fake_bus):
+            def __init__(bus, *args):
+                super().__init__(*args)
+                bus.read_count = 0
+                bus._read_recovery_times = []
+
+            def snapshot(bus):
+                bus.read_count += 1
+                if bus.read_count == 1:
+                    raise RuntimeError('Complete Sync READ exceeded shared200ms')
+                if bus.read_count >= 5:
+                    stop.set()
+                return super().snapshot()
+
+        runtime = SourceRuntime(self.assets.root, expected_port='VIRTUAL')
+        import calibrated_two_full_health_20261028 as calibrated
+        recovery = NS(PauseBus=Bus, FAST_SAMPLE=calibrated.sample, sample=calibrated.sample)
+        with patch('leap_hand_control.recorded_runtime.full_sync_snapshot',
+                   side_effect=lambda bus, _: Bus.snapshot(bus)), \
+                patch.object(runtime.assets, 'recovery_controller', return_value=recovery), \
+                patch('final_grip_single_instance_20261116.SingleInstance',
+                      return_value=contextlib.nullcontext()):
+            runtime.run(stop, Queue(), samples.append, lambda _: None,
+                        lambda grip: ready.append(tuple(grip)))
+        self.assertTrue(ready)
+        self.assertTrue(samples)
+        self.assertTrue(made[0].report['idle_read_retries'])
+        self.assertEqual(made[0].writes, [])
+        self.assertTrue(made[0].closed)
+        self.assertTrue(runtime.shutdown_confirmed)
 
     def test_source_runtime_port_mismatch_closes_without_any_write(self):
         from leap_hand_control.recorded_runtime import SourceRuntime
@@ -356,7 +518,7 @@ class SourceReplayTests(unittest.TestCase):
                 bus._using_unicast = bus.read_only = False
                 bus.closed = False
                 bus.packet = NS(ping=lambda port, motor:(1240, 0, 0))
-                bus.port = object()
+                fake_sync_transport(bus, self.pose.FIELDS)
                 report['port'] = 'VIRTUAL'
                 made.append(bus)
 

@@ -220,8 +220,11 @@ class RecoveryTests(unittest.TestCase):
         self.assertFalse(future.done())
         self.assertTrue(core.status(time.monotonic())['communication_recovering'])
         self.assertNotIn('OFF', runtime.log)
+        resumed = time.monotonic()
         runtime.pause.clear()
-        time.sleep(.01)  # Fresh worker sample before the validation notification.
+        while backend.read(time.monotonic()).acquired_at < resumed:
+            self.assertLess(time.monotonic() - resumed, 1.)
+            time.sleep(.002)
         runtime.communication.validated()
         deadline = time.monotonic()+1.
         while not future.done() and time.monotonic() < deadline:

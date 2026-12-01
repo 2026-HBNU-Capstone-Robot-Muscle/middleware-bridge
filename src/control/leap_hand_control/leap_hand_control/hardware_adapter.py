@@ -99,12 +99,15 @@ class HandAdapter:
         self.error = ''
         self.stop_requested = False
         self.communication_recovering = False
+        self.stale_recovery_started = None
 
     def submit(self, command, future):
         """Queue one orientation operation; refuse overwriting a live support lease."""
         with self.lock:
             if self.state in ('STARTING', 'FAULT', 'CLOSED', 'STOPPED') or self.communication_recovering:
-                raise AdapterError('HAND_NOT_READY', self.state)
+                detail = self.error or ('Waiting for a fresh motor snapshot.'
+                                        if self.communication_recovering else self.state)
+                raise AdapterError('HAND_NOT_READY', detail)
             if self.job is not None:
                 raise AdapterError('HAND_BUSY', 'A primitive is already active.')
             identity = (command['scan_id'], command['execution_id'])
@@ -149,16 +152,49 @@ class HandAdapter:
     def _communication_wait(self, now, stale):
         getter = getattr(self.backend, 'communication_status', None)
         status = getter(now) if getter is not None else {}
+        if getattr(self.backend, 'asynchronous', False):
+            now = self.backend.clock()  # Worker events can start after tick sampled its clock.
         pending = bool(status.get('active'))
         inflight = stale and bool(status.get('read_in_progress'))
         if not pending and not inflight:
-            self.communication_recovering = False
-            return False
+            # A new full snapshot can be published between read() and this check.
+            # Allow one polling interval, without accepting an expired motor state.
+            published = status.get('last_sample_published_at')
+            waiting = stale and isinstance(published, (int, float)) and -.075 <= now-published <= .1
+            idle_recorded = (self.state == 'IDLE' and self.job is None
+                             and getattr(self.backend, 'recorded_mode', False)
+                             and status.get('idle_recovery_available', True))
+            if stale and idle_recorded:
+                # A completed serial read can arrive after its acquisition-time
+                # freshness limit. Keep the hand unavailable while the one-owner
+                # worker obtains a new complete snapshot; never reuse stale data.
+                # This is bounded by the same recovery window used for live reads.
+                from leap_hand_control.recorded_recovery import MAXIMUM_COMMUNICATION_WAIT_S
+                if self.stale_recovery_started is None:
+                    self.stale_recovery_started = now
+                if now-self.stale_recovery_started > MAXIMUM_COMMUNICATION_WAIT_S:
+                    raise AdapterError(
+                        'COMMUNICATION_RECOVERY_TIMEOUT',
+                        'No fresh complete motor snapshot arrived before the bounded recovery deadline.')
+                waiting = True
+            elif not stale:
+                self.stale_recovery_started = None
+            self.communication_recovering = waiting
+            if waiting:
+                self.sample = None
+            return waiting
         # A fresh heartbeat from the ROS timer cannot renew a worker's wait.
         # Only the source worker reports the original fixed READ deadlines.
         from leap_hand_control.recorded_recovery import MAXIMUM_COMMUNICATION_WAIT_S
         start = status.get('started_at' if pending else 'read_started_at')
+        # A source read has an internal 200 ms budget, but a delayed ROS timer
+        # must not fault the adapter before the serial owner can report that
+        # timeout and run its bounded read-only recovery. The outer recovery
+        # deadline remains finite and stale telemetry stays unavailable.
         end = status.get('deadline' if pending else 'read_deadline')
+        if (not pending and self.state == 'IDLE' and self.job is None
+                and getattr(self.backend, 'recorded_mode', False) and isinstance(start, (int, float))):
+            end = start + MAXIMUM_COMMUNICATION_WAIT_S
         if (not isinstance(start, (int, float)) or not isinstance(end, (int, float))
                 or not math.isfinite(start) or not math.isfinite(end)
                 or not 0 < end-start <= MAXIMUM_COMMUNICATION_WAIT_S+1e-9
@@ -214,7 +250,8 @@ class HandAdapter:
                 if self._communication_wait(now, age > self.max_age):
                     return
                 if age > self.max_age:
-                    raise AdapterError('STALE_STATE', 'Motor snapshot is stale or future-dated.')
+                    raise AdapterError('STALE_STATE', f'Motor snapshot is stale ({age:.3f}s; limit {self.max_age:.3f}s).')
+                self.stale_recovery_started = None
                 self.sample = sample
                 if self.state == 'FAULT':
                     return  # No automatic restart after a driver fault.
@@ -240,11 +277,16 @@ class HandAdapter:
                 self.communication_recovering = False
                 # A failed read is not replaced by stale positions or fresh stamps.
                 self.sample = None
+                code = getattr(exc, 'code', 'HAND_FAULT')
                 try:
                     self.backend.stop()
+                    worker_error = getattr(self.backend, 'error', None)
+                    if worker_error is not None and str(worker_error) != self.error:
+                        self.error += '; controller: ' + str(worker_error)
                 except Exception as stop_error:
-                    self.error += '; stop unconfirmed: '+str(stop_error)
-                self._finish(False, getattr(exc, 'code', 'HAND_FAULT'), self.error)
+                    code = 'STOP_UNCONFIRMED'
+                    self.error += '; stop unconfirmed: ' + str(stop_error)
+                self._finish(False, code, self.error)
 
     def status(self, now):
         with self.lock:

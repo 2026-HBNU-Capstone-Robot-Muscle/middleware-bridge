@@ -64,7 +64,9 @@ class LeapHandAdapterNode(LeapHandPrimitiveServer):
                 results_dir=self.get_parameter('recorded_results_dir').value)
         else:
             raise ValueError('backend_mode must be dry_run, mock, read_only or recorded.')
-        self._adapter = HandAdapter(backend, command_timeout_s=900. if mode == 'recorded' else 500.)
+        self._adapter = HandAdapter(
+            backend, max_sample_age_s=.2 if mode == 'recorded' else .15,
+            command_timeout_s=900. if mode == 'recorded' else 500.)
         self._waiting = None
         self._last_sample_time = None
         self._source_stamp = None
