@@ -11,12 +11,14 @@ from leap_hand_control.recorded_orientation import FACE_UP_PRIMITIVE
 
 MANIFEST_PATH = 'right_hand_rotation_20261125/middleware_speed_rotation/manifest.json'
 MANIFEST_SHA256 = '97b6fb84828812ad707ec51071e57a3b02706252afe73ced75357dd748b24bd3'
-SOURCE_COMMIT = 'fe0bdc001802b6cd8fd4d63eb4b0812accd72efc'
+SOURCE_COMMIT = 'd261145f3b07b87441bce17661f723b812406027'
 RECOVERY_SOURCE_HASHES = {
     'grip_transport_recovery_20261125.py': '208e5f378d12f7416550d14fdbdfbec927833fb8865a8c8eeec0b8ea0e3f7871',
     'serial_error_observer_20261125.py': '94d87dc9747b261c6f45584276b9030409ba8d52dab8fc6918256910646f18c1',
     'grip_pause_resume_20261125.py': 'a1d445cc8457cb0a324215c2b852f7b7984fa97069a6ff3583542885213c3dfa',
     'grip_pause_resume_10s_trial_20261125.py': '93433e0bfadc5f147721d3e943a7b9e3457d071475d853dca4be0df8248b9e02',
+    'leap_keyboard_rotate_grip_auto_recovery_20261201.py': '541b6e9ebb362af90e340b75a9a7faaf1d39dedd7dc1e57780a17cfed80bd16a',
+    'leap_keyboard_rotate_grip_20261125.py': '178972a49d8589bbca6d533c295558a712a804515efd54433d897605d652b065',
 }
 LEGACY_IMPORT_HASHES = {
     'leap_hw': 'bcac41f9ab95a406c3ad571a84c7bdb4a98ff44f420759f204b266b627c452eb',
@@ -133,6 +135,10 @@ class RecordedAssets:
         self.import_controller()
         return importlib.import_module('grip_pause_resume_10s_trial_20261125')
 
+    def partial_recovery_controller(self):
+        self.import_controller()
+        return importlib.import_module('leap_keyboard_rotate_grip_auto_recovery_20261201')
+
     def speed_controller(self):
         self.import_controller()
         return importlib.import_module('vertical_speed_trial_plan_20261125')
@@ -145,6 +151,7 @@ class RecordedAssets:
                     historical_import_hashes_verified=len(LEGACY_IMPORT_HASHES),
                     communication_recovery_sources_verified=len(RECOVERY_SOURCE_HASHES),
                     communication_recovery_maximum_extra_pause_s=10.,
+                    partial_torque_recovery_enabled=True,
                     index_then_middle_per_final_stage=True,
                     maximum_motion_step_ticks=6,
                     entry_maximum_step_ticks=2,

@@ -121,6 +121,26 @@ class RecoveryTests(unittest.TestCase):
         self.assertEqual(self.adapter.sample.acquired_at, .45)
         self.assertTrue(self.adapter.status(.46)['supporting'])
 
+    def test_partial_torque_recovery_has_one_window_and_revokes_support(self):
+        self.moving()
+        tracker = CommunicationRecovery()
+        tracker.missing(.1)
+        tracker.restoring(1.25, 6.)
+        tracker.restoring(2., 6.)
+        tracker.missing(3.)
+        self.backend.communication = tracker.status(3.)
+        self.adapter.tick(3.)
+        self.assertFalse(self.adapter.status(3.)['supporting'])
+        self.assertFalse(self.future.done())
+        self.assertEqual(self.backend.communication['deadline'], 7.25)
+        self.backend.sample = state(4.)
+        tracker.validated()
+        self.backend.communication = tracker.status(4.)
+        self.backend.done = True
+        self.adapter.tick(4.)
+        self.assertTrue(self.future.result()[0])
+        self.assertTrue(self.adapter.status(4.)['supporting'])
+
     def test_unmarked_stale_snapshot_still_faults(self):
         self.moving()
         self.adapter.tick(.3)
@@ -220,8 +240,12 @@ class RecoveryTests(unittest.TestCase):
         self.assertFalse(future.done())
         self.assertTrue(core.status(time.monotonic())['communication_recovering'])
         self.assertNotIn('OFF', runtime.log)
+        resumed_at = time.monotonic()
         runtime.pause.clear()
-        time.sleep(.01)  # Fresh worker sample before the validation notification.
+        sample_deadline = resumed_at + 1.
+        while backend.read(time.monotonic()).acquired_at < resumed_at:
+            self.assertLess(time.monotonic(), sample_deadline, 'No fresh worker sample after pause')
+            time.sleep(.002)
         runtime.communication.validated()
         deadline = time.monotonic()+1.
         while not future.done() and time.monotonic() < deadline:

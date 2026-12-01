@@ -29,6 +29,8 @@ G 준비·가로·세로·목표 면 선택의 각 구간과 G 유지에 같은 
 
 종료 시 짧은 broadcast OFF와 개별 ACK/OFF 확인을 사용하며 운동 재시도 횟수와 별도로 확인한다. 응답이 돌아오지 않으면 OFF/설정 복구를 성공으로 표시하지 않는다. `results/recorded_motion/recorded_motion_*/result.json`의 `communication_repair_policy`, `communication_pause_policy`, `communication_pause_events`로 적용판과 재개 결과를 구분한다.
 
+오른손 저장소 `d261145f3b07b87441bce17661f723b812406027`의 부분 토크 복구판을 사용한다. 진행 중 일부 토크 꺼짐 또는 통신 감시 만료를 확인하면 16개 상태를 다시 읽고 한 토크 세션에서 한 번, 최대 6초간 복구한다. 복구 중에는 지지를 확인할 수 없는 상태로 표시하며, 직전 목표 복귀를 확인한 뒤 같은 요청의 다음 목표를 보낸다. 결과는 `partial_torque_recovery`에 기록한다. 초기 G 진입과 회전 속도는 기존 설정을 사용한다.
+
 원래 PC의 토크OFF 읽기 검사에서 약366ms/356ms 끊김을 복구하고45초를 마친 기록은 있다. 이 기록을 ROS 구동 중 복구 성공으로 바꾸어 해석하지 않는다. ROS 적용은 장치 없는 고장 주입과 원본 경로 전체 비교로 검사하며 실제 ROS/DDS·모터 통합 확인은 남아 있다.
 
 ## 소스 준비와 장치 없는 검사

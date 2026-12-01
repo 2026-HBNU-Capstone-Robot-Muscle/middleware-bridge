@@ -160,6 +160,9 @@ class CommandSequence:
                 token=self.active[0], kind=self.active[1], checked_G_samples=3))
             self.active = None
 
+    def reset_hold_confirmation(self):
+        self.confirmed, self.previous_state = 0, None
+
     def phase(self, index, moving):
         self.index, self.moving = index, moving
         if moving:
@@ -208,6 +211,7 @@ class SourceRuntime:
     def run(self, stop, requests, sample, completed, ready):
         pose, plan = self.assets.import_controller()
         recovery = self.assets.recovery_controller()
+        partial = self.assets.partial_recovery_controller()
         from final_grip_single_instance_20261116 import SingleInstance
         report = dict(status='starting', holding=False, all_torque_off_verified=False,
                       settings_restored=False, source_commit=self.assets.summary()['source_commit'])
@@ -223,7 +227,7 @@ class SourceRuntime:
 
         tracker = self.communication
 
-        class ObservedBus(recovery.PauseBus):
+        class ObservedBus(partial.RecoveryBus):
             _last_full_read = None
 
             def _motion_operation(self):
@@ -250,6 +254,13 @@ class SourceRuntime:
                 acquired = latest[1] if latest is not None and latest[0] is state else began
                 self._last_full_read = state, acquired
                 sample(motor_sample(state, acquired))
+                return state
+
+            def recovery_read(self, deadline):
+                state = super().recovery_read(deadline)
+                # The source validates and copies the state. Keep the timestamp
+                # of the actual full transaction that produced the copy.
+                self._last_full_read = state, self._last_full_read[1]
                 return state
 
         def validated(bus, state):
@@ -280,7 +291,8 @@ class SourceRuntime:
                 initial, start, _ = pose.preflight(bus, report, self.assets.grip)
                 sequence = CommandSequence(self.assets, pose, plan, first, requests, report, completed)
                 sequence.bus = bus
-                with sequence.runtime_limits(), recovery_sampling(recovery, tracker, validated):
+                with sequence.runtime_limits(), recovery_sampling(recovery, tracker, validated,
+                        partial=partial, reset_hold=sequence.reset_hold_confirmation):
                     pose.run_pose(bus, initial, start, sequence.rows(start), report, cancel,
                                   sequence=sequence, limit=float('inf'))
         except pose.OperatorStop:
