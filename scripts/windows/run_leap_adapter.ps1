@@ -16,8 +16,11 @@ if ($Mode -eq 'read_only' -and [string]::IsNullOrWhiteSpace($Port)) {
     throw 'read_only requires an explicit -Port; the port depends on this PC.'
 }
 if ($Mode -eq 'recorded') {
-    if (-not $EnableRecordedHardware -or [string]::IsNullOrWhiteSpace($SourceRoot)) {
-        throw 'recorded requires -EnableRecordedHardware and -SourceRoot. This mode can move motors after an explicit action request.'
+    if (-not $EnableRecordedHardware) {
+        throw 'recorded requires -EnableRecordedHardware. This mode can move motors after an explicit action request.'
+    }
+    if ([string]::IsNullOrWhiteSpace($SourceRoot)) {
+        $SourceRoot = Join-Path $repositoryRoot 'hardware\right_hand'
     }
     $SourceRoot = (Resolve-Path -LiteralPath $SourceRoot).Path
 }

@@ -11,11 +11,11 @@ from leap_hand_control.recorded_assets import RecordedAssets
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--source-root', required=True)
+    parser.add_argument('--source-root', default=ROOT/'hardware/right_hand')
     args = parser.parse_args()
     try:
         assets = RecordedAssets(args.source_root)
-    except (OSError, ValueError, KeyError) as exc:
+    except (OSError, ValueError, KeyError, RuntimeError) as exc:
         print(json.dumps(dict(status='not_ready', error=str(exc), devices_opened=False)))
         return 2
     print(json.dumps(dict(status='source_check_passed', **assets.summary()), ensure_ascii=False))

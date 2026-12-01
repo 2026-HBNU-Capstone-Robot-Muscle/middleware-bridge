@@ -95,7 +95,7 @@ class SourceReplayTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         root = Path(os.environ.get('RIGHT_HAND_SOURCE_ROOT',
-            ROOT.parent/'right_rl_with_mujoco/hardware/right_hand'))
+            ROOT/'hardware/right_hand'))
         if not root.is_dir():
             raise unittest.SkipTest('Set RIGHT_HAND_SOURCE_ROOT to the pinned right-hand package.')
         cls.assets = RecordedAssets(root)
@@ -163,7 +163,6 @@ class SourceReplayTests(unittest.TestCase):
         np.testing.assert_array_equal(v, assets.goals['vertical'])
         self.assertEqual(done, [1, 2])
         self.assertEqual(bus.report['planned_goals'], len(sequence.rows_list))
-        self.assertGreater(clock.t, 500.)
         self.assertEqual(sum(a == 64 and np.all(q) for a, q in bus.writes), 1)
         last_goal = max(i for i, (a, _) in enumerate(bus.writes) if a == 116)
         self.assertTrue(all(i > last_goal for i, (a, q) in enumerate(bus.writes)
@@ -188,10 +187,10 @@ class SourceReplayTests(unittest.TestCase):
             self.assertEqual(len(samples), 3)
             self.assertTrue(all(s['phase'] == f'ros_{token}_G_hold' for s in samples))
 
-    def test_speed_export_is_exact_standalone_core_with_same_slow_phases(self):
+    def test_speed_export_matches_standalone_fast_return_selection(self):
         import hashlib
-        from rotation_speed_resume_plan_20261125 import SLOW_SEATING_PHASES
-        base=self.assets.root/'right_hand_rotation_20261125/rotation_3x_with_recovery'
+        from leap_keyboard_rotate_grip_fast_return_3x_20261201 import retime_horizontal_return
+        base=self.assets.lock_root/'right_hand_rotation_20261125/rotation_3x_with_recovery'
         for axis in ('horizontal','vertical'):
             path=base/axis/'candidate.npz'
             self.assertEqual(hashlib.sha256(path.read_bytes()).hexdigest(),
@@ -199,9 +198,16 @@ class SourceReplayTests(unittest.TestCase):
             with np.load(path,allow_pickle=False) as data:
                 labels=data['phases']
                 selected=np.asarray([str(p).startswith('trial_'+axis+'_') for p in labels])
-                np.testing.assert_array_equal(self.assets.goals[axis],data['goals'][selected])
-                expected=np.asarray([2 if str(p) in SLOW_SEATING_PHASES else 6 for p in labels[selected]])
-                np.testing.assert_array_equal(self.assets.step_limits[axis],expected)
+                goals = data['goals'][selected]
+                if axis == 'horizontal':
+                    with np.load(self.assets.root/'right_hand_rotation_20261125/middleware_speed_rotation/candidate.npz') as original:
+                        n = self.assets.manifest['horizontal_goals']
+                        indices = original['source_indices'][:n]
+                    goals = retime_horizontal_return(dict(rows=goals,
+                        dense=self.assets.dense_goals[axis], indices=indices,
+                        labels=labels[selected].tolist()))['rows']
+                np.testing.assert_array_equal(self.assets.goals[axis], goals)
+                np.testing.assert_array_equal(self.assets.step_limits[axis], np.full(len(goals), 6))
 
     def test_fast_packet_requires_exact_next_target_and_cannot_run_in_entry_or_hold(self):
         from leap_hand_control.recorded_runtime import CommandSequence
@@ -284,7 +290,7 @@ class SourceReplayTests(unittest.TestCase):
             actual = np.array([q for phase, q in goals if phase.startswith(f'ros_1_leg_{i}_{short}_')])
             np.testing.assert_array_equal(actual, self.assets.goals[kind])
         self.assertEqual(done, [1])
-        self.assertGreater(clock.t, 800.)
+        self.assertGreater(clock.t, 500.)
         joins = [s for s in bus.report['samples'] if s['phase'].startswith('ros_1_join_G_')]
         self.assertEqual(len(joins), 8)
         self.assertTrue(all(s['goal'] == self.assets.grip.tolist() for s in joins))
@@ -385,9 +391,8 @@ class SourceReplayTests(unittest.TestCase):
             stop.set()
         def loop(*args, **kwargs):
             return original_loop(*args, **kwargs, now=clock.now, sleep=clock.sleep)
-        import calibrated_two_full_health_20261028 as calibrated
-        recovery = NS(PauseBus=Bus, FAST_SAMPLE=calibrated.sample, sample=calibrated.sample)
-        with patch.object(runtime.assets, 'recovery_controller', return_value=recovery), \
+        partial = self.assets.partial_recovery_controller()
+        with patch.object(partial, 'RecoveryBus', Bus), \
                 patch.object(self.pose, 'run_pose', loop), \
                 patch('final_grip_single_instance_20261116.SingleInstance', return_value=contextlib.nullcontext()), \
                 contextlib.redirect_stdout(io.StringIO()):
@@ -436,7 +441,7 @@ class SourceReplayTests(unittest.TestCase):
                         return super().snapshot()
 
                 runtime = SourceRuntime(self.assets.root, expected_port='VIRTUAL')
-                recovery = NS(PauseBus=Bus, FAST_SAMPLE=calibrated.sample, sample=calibrated.sample)
+                partial = self.assets.partial_recovery_controller()
                 expected_error = {
                     'device_error': 'Motor device error',
                     'repeated_timeout': 'Idle READ recovery exhausted',
@@ -449,7 +454,7 @@ class SourceReplayTests(unittest.TestCase):
                 with patch('leap_hand_control.recorded_runtime.full_sync_snapshot',
                            side_effect=sync_snapshot), \
                         patch('combined_quiet_reserve_20261029.quiet'), \
-                        patch.object(runtime.assets, 'recovery_controller', return_value=recovery), \
+                        patch.object(partial, 'RecoveryBus', Bus), \
                         patch('final_grip_single_instance_20261116.SingleInstance',
                               return_value=contextlib.nullcontext()):
                     check = self.assertRaisesRegex(RuntimeError, expected_error) if expected_error else contextlib.nullcontext()
@@ -483,11 +488,10 @@ class SourceReplayTests(unittest.TestCase):
                 return super().snapshot()
 
         runtime = SourceRuntime(self.assets.root, expected_port='VIRTUAL')
-        import calibrated_two_full_health_20261028 as calibrated
-        recovery = NS(PauseBus=Bus, FAST_SAMPLE=calibrated.sample, sample=calibrated.sample)
+        partial = self.assets.partial_recovery_controller()
         with patch('leap_hand_control.recorded_runtime.full_sync_snapshot',
                    side_effect=lambda bus, _: Bus.snapshot(bus)), \
-                patch.object(runtime.assets, 'recovery_controller', return_value=recovery), \
+                patch.object(partial, 'RecoveryBus', Bus), \
                 patch('final_grip_single_instance_20261116.SingleInstance',
                       return_value=contextlib.nullcontext()):
             runtime.run(stop, Queue(), samples.append, lambda _: None,
@@ -503,9 +507,8 @@ class SourceReplayTests(unittest.TestCase):
         from leap_hand_control.recorded_runtime import SourceRuntime
         Bus, made = self.runtime_bus_class()
         runtime = SourceRuntime(self.assets.root, expected_port='OTHER_PORT')
-        import calibrated_two_full_health_20261028 as calibrated
-        recovery = NS(PauseBus=Bus, FAST_SAMPLE=calibrated.sample, sample=calibrated.sample)
-        with patch.object(runtime.assets, 'recovery_controller', return_value=recovery), \
+        partial = self.assets.partial_recovery_controller()
+        with patch.object(partial, 'RecoveryBus', Bus), \
                 patch('final_grip_single_instance_20261116.SingleInstance', return_value=contextlib.nullcontext()):
             with self.assertRaisesRegex(RuntimeError, 'port differs'):
                 runtime.run(Event(), Queue(), lambda _: None, lambda _: None, lambda _: None)
@@ -516,13 +519,14 @@ class SourceReplayTests(unittest.TestCase):
     def test_all_recorded_commands_use_same_goal_recovery_without_replaying_rows(self):
         from leap_hand_control.recorded_runtime import SourceRuntime
         import time
-        controller = self.assets.recovery_controller()
+        partial = self.assets.partial_recovery_controller()
         initial = self.make_state(0)
         initial['position'] = self.assets.grip.copy()
         initial['goal'] = self.assets.grip.copy()
         runtime = SourceRuntime(self.assets.root, expected_port='VIRTUAL')
-        native = controller.PauseBus
+        native = partial.RecoveryBus
         made, goals, injected = [], [], set()
+        recovered_writes = []
         fake = self.FakeBus
 
         class Bus(native):
@@ -551,13 +555,38 @@ class SourceReplayTests(unittest.TestCase):
                     injected.add(key)
                     bus.inject_delay = True
                     bus._motion_operation()
-                return fake.snapshot(bus)
+                if key == 'G_hold' and key in injected and 'partial' not in injected:
+                    injected.add('partial')
+                    bus.state['torque'][0] = 0
+                    bus.state['watchdog'][0] = 0
+                    bus.state['watchdog'][1:] = 255
+                    bus.state['current_cap'][0] = 2352
+                    bus.state['position'][0] += 12
+                    bus.state['goal'][0] = bus.state['position'][0]
+                state = fake.snapshot(bus)
+                bus._notice_partial(state)
+                return state
 
             def _motion_operation(bus):
                 if getattr(bus, 'inject_delay', False):
                     bus.inject_delay = False
                     raise RuntimeError('Complete Sync READ exceeded shared200ms')
                 return fake.snapshot(bus), 0, 0, {}
+
+            def verify_reset_config(bus, indices, start, command, deadline):
+                np.testing.assert_array_equal(indices, [0])
+
+            def recovery_write(bus, field, indices, values, deadline):
+                if not len(indices):
+                    return
+                status = runtime.communication_status(time.monotonic())
+                self.assertTrue(status['active'] and status['partial_torque_recovering'])
+                self.assertAlmostEqual(status['deadline']-status['started_at'], 6.)
+                if field == 'goal' and np.all(bus.state['torque'][indices]):
+                    self.assertLessEqual(np.max(abs(bus.state['goal'][indices]-values)), 2)
+                    bus.state['position'][indices] = values
+                bus.state[field][indices] = values
+                recovered_writes.append((field, (indices+1).tolist(), values.tolist()))
 
             def write(bus, address, size, values):
                 if bus._motion_paused:
@@ -590,19 +619,32 @@ class SourceReplayTests(unittest.TestCase):
         def loop(*args, **kwargs):
             return original_loop(*args, **kwargs, now=clock.now, sleep=clock.sleep)
 
-        with patch.object(controller, 'PauseBus', Bus), \
+        original_restore = partial.restore
+
+        def restore(*args, **kwargs):
+            start, virtual_start = time.perf_counter(), clock.now()
+            return original_restore(*args, **kwargs,
+                                    now=lambda: start + clock.now() - virtual_start,
+                                    sleep=clock.sleep)
+
+        with patch.object(partial, 'RecoveryBus', Bus), patch.object(partial, 'restore', restore), \
                 patch.object(self.pose, 'run_pose', loop), \
                 patch('combined_quiet_reserve_20261029.quiet'), \
                 patch('final_grip_single_instance_20261116.SingleInstance', return_value=contextlib.nullcontext()), \
                 contextlib.redirect_stdout(io.StringIO()):
             runtime.run(stop, pending, samples.append, completed, lambda grip:None)
         self.assertEqual(done, [1, 2, 3, 4])
-        self.assertEqual(injected, {'entry', 'G_hold', 'horizontal', 'vertical', 'face_route'})
+        self.assertEqual(injected, {'entry', 'G_hold', 'horizontal', 'vertical', 'face_route', 'partial'})
         events = made[0].report['communication_pause_events']
         self.assertEqual(len(events), 5)
         self.assertTrue(all([a['method'] for a in e['attempts']] == ['full16_sync'] * 2 for e in events))
         self.assertTrue(all(e['status']=='resumed' and e['clean_reads']==2 for e in events))
         self.assertTrue(all(e['completed_goals_before']==e['completed_goals_after'] for e in events))
+        event = made[0].report['partial_torque_recovery']
+        self.assertEqual(event['status'], 'resumed')
+        self.assertEqual(event['completed_goals_before'], event['completed_goals_after'])
+        self.assertIn(('torque', [1], [1]), recovered_writes)
+        self.assertIn(('watchdog', list(range(2,17)), [0]*15), recovered_writes)
         for prefix, kind in (('ros_2_h_', 'horizontal'), ('ros_3_v_', 'vertical'),
                              ('ros_4_leg_0_h_', 'horizontal'), ('ros_4_leg_1_v_', 'vertical')):
             actual = np.array([q for phase, q in goals if phase.startswith(prefix)])

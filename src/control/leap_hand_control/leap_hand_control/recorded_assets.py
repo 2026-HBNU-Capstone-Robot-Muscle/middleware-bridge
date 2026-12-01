@@ -5,18 +5,33 @@ import importlib.util
 import json
 from pathlib import Path
 import sys
+from functools import lru_cache
+from tempfile import TemporaryDirectory
 
 import numpy as np
 from leap_hand_control.recorded_orientation import FACE_UP_PRIMITIVE
 
 MANIFEST_PATH = 'right_hand_rotation_20261125/middleware_speed_rotation/manifest.json'
 MANIFEST_SHA256 = '97b6fb84828812ad707ec51071e57a3b02706252afe73ced75357dd748b24bd3'
-SOURCE_COMMIT = 'fe0bdc001802b6cd8fd4d63eb4b0812accd72efc'
+SOURCE_COMMIT = '8a83325ae12fba51cd11a0ee2f4314203682b6d8'
 RECOVERY_SOURCE_HASHES = {
     'grip_transport_recovery_20261125.py': '208e5f378d12f7416550d14fdbdfbec927833fb8865a8c8eeec0b8ea0e3f7871',
     'serial_error_observer_20261125.py': '94d87dc9747b261c6f45584276b9030409ba8d52dab8fc6918256910646f18c1',
     'grip_pause_resume_20261125.py': 'a1d445cc8457cb0a324215c2b852f7b7984fa97069a6ff3583542885213c3dfa',
     'grip_pause_resume_10s_trial_20261125.py': '93433e0bfadc5f147721d3e943a7b9e3457d071475d853dca4be0df8248b9e02',
+    'leap_keyboard_rotate_grip_20261125.py': '178972a49d8589bbca6d533c295558a712a804515efd54433d897605d652b065',
+    'leap_keyboard_rotate_grip_auto_recovery_20261201.py': '541b6e9ebb362af90e340b75a9a7faaf1d39dedd7dc1e57780a17cfed80bd16a',
+    'leap_keyboard_rotate_grip_fast_return_3x_20261201.py': '2f5d1bcd8460c5546b4d206e789bfb6cceb24ba291f9c4eb42bc547e0da61468',
+}
+EMBEDDED_MARKER = 'middleware_embedded_source.txt'
+EMBEDDED_RUNTIME_HASHES = {
+    'build_taught_palm_transfer_20261118.py': '7241df95e11164bf2ceb2ac424127a0b1380ea6020b5766eb902838e5f79bf48',
+    'grasp_place_plan.py': '3a61874d544792049ec5fe73ab9c46937ecb83e40744d0acf2fbbc2e44ba1db2',
+    'grasp_recovery_plan.py': '7b7a066eaa836733c2aab34a2e57b4e91ee3f8f0a2e811b093133ea8798e80ea',
+    'measured_grip_small_cycle_plan_20261117.py': 'b26721f6f80b3951efdbf35d42b128a68d1d5d36661ea9c7b336028220350d8c',
+    'right_hand_rotation_20261117/user_measured_grip/pose_runner_manifest.json': '5f82ebfd28a6e4ff7b55df4e77777437a4e56eb379d136aa3d65d0c6e158703a',
+    'right_hand_rotation_20261124/two_axis_cycle/candidate.npz': '8ec76bc66f353aeed6014e09ac59480becd04753f6e047ee80715a61d5ff2ff2',
+    'right_hand_rotation_20261124/two_axis_cycle/operator_trial_manifest.json': 'a4f3c93ca9c606e3874203dabc61c0e9b3e3cc61ff4bcca52d5e4d3543f1498e',
 }
 LEGACY_IMPORT_HASHES = {
     'leap_hw': 'bcac41f9ab95a406c3ad571a84c7bdb4a98ff44f420759f204b266b627c452eb',
@@ -33,11 +48,50 @@ def sha(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def exact_embedded_bytes(source, name, expected):
+    path = (source/name).resolve(strict=True)
+    path.relative_to(source)
+    data = path.read_bytes()
+    if hashlib.sha256(data).hexdigest() == expected:
+        return data
+    if path.suffix in ('.py', '.json', '.md', '.txt', '.cmd'):
+        lf = data.replace(b'\r\n', b'\n')
+        for variant in (lf, lf.replace(b'\n', b'\r\n')):
+            if hashlib.sha256(variant).hexdigest() == expected:
+                return variant
+    raise ValueError('Embedded recorded source hash mismatch: '+name)
+
+
+@lru_cache(maxsize=None)
+def stage_embedded_source(source):
+    # Keep the verified tree for the process that imported its controller.
+    manifest_data = exact_embedded_bytes(source, MANIFEST_PATH, MANIFEST_SHA256)
+    manifest = json.loads(manifest_data)
+    hashes = dict(manifest['source_hashes'], **RECOVERY_SOURCE_HASHES)
+    hashes.update(EMBEDDED_RUNTIME_HASHES)
+    candidate = str(Path(MANIFEST_PATH).with_name('candidate.npz').as_posix())
+    hashes.update({MANIFEST_PATH: MANIFEST_SHA256, candidate: manifest['candidate_sha256']})
+    work = TemporaryDirectory(prefix='leap-ros-')
+    try:
+        for name, expected in hashes.items():
+            data = exact_embedded_bytes(source, name, expected)
+            destination = Path(work.name)/name
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            destination.write_bytes(data)
+    except BaseException:
+        work.cleanup()
+        raise
+    return work
+
+
 class RecordedAssets:
     """Validate every bound file before importing any external controller code."""
 
     def __init__(self, source_root):
-        self.root = Path(source_root).resolve(strict=True)
+        self.lock_root = Path(source_root).resolve(strict=True)
+        self.root = self.lock_root
+        if (self.lock_root/EMBEDDED_MARKER).is_file():
+            self.root = Path(stage_embedded_source(self.lock_root).name)
         for name, expected in LEGACY_IMPORT_HASHES.items():
             if sha(Path(__file__).parent/'recorded_compat'/(name+'.py')) != expected:
                 raise ValueError('Historical import hash mismatch: '+name)
@@ -92,6 +146,27 @@ class RecordedAssets:
             proof=self.source_indices[kind]
             if proof[0]!=0 or proof[-1]!=len(self.dense_goals[kind])-1:
                 raise ValueError('Recorded speed path omits its source endpoints.')
+        self._retime_horizontal()
+
+    def _retime_horizontal(self):
+        self.import_controller()
+        runner = importlib.import_module('leap_keyboard_rotate_grip_fast_return_3x_20261201')
+        kind = 'horizontal'
+        source = self.source_indices[kind]
+        labels = ['trial_horizontal_'+str(p).removeprefix('h_') for p in self.phases[kind]]
+        revised = runner.retime_horizontal_return(dict(rows=self.goals[kind],
+            dense=self.dense_goals[kind], indices=source, labels=labels))
+        selected = revised['indices']
+        limits = self.step_limits[kind][np.searchsorted(source, selected)].copy()
+        limits[np.isin(revised['labels'], list(runner.SLOW_SEATING_PHASES))] = 6
+        if np.any(np.max(abs(np.diff(np.vstack([self.grip, revised['rows']]), axis=0)),
+                         axis=1) > limits):
+            raise ValueError('Fast horizontal return exceeds the selected step limits.')
+        self.goals[kind] = revised['rows']
+        self.phases[kind] = np.asarray(['h_'+p.removeprefix('trial_horizontal_')
+                                        for p in revised['labels']])
+        self.source_indices[kind] = selected
+        self.step_limits[kind] = limits
 
     def import_controller(self):
         # Prevent an already imported copy from redirecting ROOT-bound assets.
@@ -133,18 +208,24 @@ class RecordedAssets:
         self.import_controller()
         return importlib.import_module('grip_pause_resume_10s_trial_20261125')
 
+    def partial_recovery_controller(self):
+        self.import_controller()
+        return importlib.import_module('leap_keyboard_rotate_grip_auto_recovery_20261201')
+
     def speed_controller(self):
         self.import_controller()
         return importlib.import_module('vertical_speed_trial_plan_20261125')
 
     def summary(self):
-        return dict(source_commit=SOURCE_COMMIT, source_root=str(self.root),
+        return dict(source_commit=SOURCE_COMMIT, source_root=str(self.lock_root),
                     source_hashes_verified=len(self.manifest['source_hashes']),
                     candidate_sha256=self.manifest['candidate_sha256'],
                     primitive_ids=[*PRIMITIVES, FACE_UP_PRIMITIVE], devices_opened=False,
                     historical_import_hashes_verified=len(LEGACY_IMPORT_HASHES),
                     communication_recovery_sources_verified=len(RECOVERY_SOURCE_HASHES),
                     communication_recovery_maximum_extra_pause_s=10.,
+                    partial_torque_recovery_enabled=True,
+                    horizontal_fast_return_goals=len(self.goals['horizontal']),
                     index_then_middle_per_final_stage=True,
                     maximum_motion_step_ticks=6,
                     entry_maximum_step_ticks=2,

@@ -1,17 +1,17 @@
-# 현재 오른손 경로를 ROS 액션으로 실행 — 2026-11-25
+# 오른손 경로의 ROS 실행
 
-2026-11-27: 최신 `main`을 병합하고 같은 backend를 표준 `leap_hand_primitive_server`의 `hardware_enabled:=true` 옵션에 연결했다. 기본 dry-run은 유지한다. 새 설치·노드 시작·G/가로/세로 요청 예제는 [오른손 표준 노드 실기 실행](leap-hardware.md)을 따른다. 아래는 기존 backend의 경로·검사 기록이다.
+미들웨어 `main`에 오른손 자료와 자동 복구가 포함돼 있다. 표준 `leap_hand_primitive_server`의 기본값은 dry-run이다. 노드 시작과 G/가로/세로 요청 예제는 [오른손 표준 노드 실기 실행](leap-hardware.md)에 있다.
 
-최신 가로·세로 모두 마지막 파지의 각 단계에서 **검지 완료 → 검지 유지 → 중지 이동**을 사용한다. 가로의 중지 뿌리4도 낮춤·끝마디 추가 굽힘과 엄지 선행도 반영했다. 미들웨어도 단독 실행과 같은 선택 속도를 적용한다: 통신75ms,허용 구간 최대6틱,준비와가로마지막받침2틱. 각6틱 명령은 정확한 다음 선택 목표와 생략된 원래2틱 경로 검사에 묶인다. 완전한 응답의203ms 시간 초과도 같은 최대10초 READ 복구로 연결했다. 실제 ROS/양손 검증은 남아 있다.
+가로·세로 모두 마지막 파지에서 검지가 먼저 움직이고 중지가 뒤따른다. 가로 회전이 끝난 뒤 느렸던 복귀 구간에 실물 단독판과 같은 목표 선택을 적용했다. 주기는 75ms다. 초기 준비는 최대 2틱, 선택된 회전·복귀 구간은 최대 6틱이다. 각 6틱 명령 전에 정확한 다음 목표와 생략된 원래 2틱 경로를 검사한다.
 
-`feature/hardware`의 별도 `recorded` 모드다. 기본 `mock`/`read_only`, 기존 상위 실행기·UI·왼손 코드는 그대로다. 이번 작업에서는 장치를 열거나 모터를 구동하지 않았다.
+실물 동작에는 명시적으로 `recorded` 모드를 선택한다.
 
 ## 연결한 범위
 
 | primitive_id | 동작 |
 |---|---|
 | `prepare_grip_and_support` | 기존 엄지 선행 준비를 거쳐 확정 G로 이동·유지 |
-| `rotate_horizontal_and_support` | G 준비 → 현재 선택 가로 목표4521개 → G 유지 |
+| `rotate_horizontal_and_support` | G 준비 → 가로 목표 2805개 → G 유지 |
 | `rotate_vertical_and_support` | G 준비 → 현재 선택 세로 목표2752개 → G 유지 |
 | `orient_face_up_and_support` | 명시한 현재 면 방향에서 목표 면이 위로 오도록 기존 가로·세로 조합을 선택 → G 유지 |
 
@@ -25,7 +25,7 @@
 
 G 준비·가로·세로·목표 면 선택의 각 구간과 G 유지에 같은 복구 버스/검사기를 사용한다. 기존200ms 빠른 복구가 타임아웃/불완전 수신으로 실패하면 별도 최대10초 동안 READ만 재시도한다. 완전한 응답이200ms를 넘긴 경우도 기록된 패킷/표본과 원래 건강·유지 관절 검사를 확인한 뒤 이 대기로 연결한다. 늦은 표본 자체는 목표 진행에 쓰지 않으며 새 정상 전체 표본2개를 다시 확인한다. 전체16개 정상 상태를200ms 안에 두 번 확인하고 마지막 목표·추종·유지 관절·직전 자세를 검사한 뒤, 다음 미전송 목표부터 이어간다. 목표 재전송·인덱스 건너뛰기·토크 재활성화·워치독 해제·USB 재연결은 하지 않는다. 전류·온도·전압·목표 변경·모터 오류·워치독 작동 등은 통신 실패로 재분류하지 않는다.
 
-상위의150ms 표본 신선도 기준을 늘리지 않는다. 작업 스레드가 원래 시작/종료 시각을 제공하는 READ 대기에만 최대200ms+10초 범위로 액션 실패를 유예한다. 대기 중 `/leap_hand/support_status`는 `communication_recovering=true`, `healthy=false`, `supporting=false`이고 오래된 관절 상태를 새 시각으로 발행하지 않는다. 취소·정지와 액션 전체 시간제한은 대기 중에도 처리한다. 복구 후에는 실제로 새로 읽은 시각의 상태를 발행하고, 전체 경로와 G3표본을 마친 뒤에만 성공한다. 대기 중 새 명령을 받지 않으며, 오른손 지지를 요구하는 왼손/상위의 기존 판단을 변경하지 않는다.
+정상 표본의 신선도는 표준 노드의 기존 기준을 적용한다. READ 대기와 별도로, 일부 토크 손실 또는 감시 만료가 확인되면 한 세션에서 한 번 최대 6초 동안 자동 복구를 시도한다. 복구 중 `/leap_hand/support_status`는 `communication_recovering=true`, `healthy=false`, `supporting=false`다. 취소·정지와 액션 전체 시간제한은 대기 중에도 적용한다. 직전 목표에 복귀한 뒤 다음 미전송 목표부터 이어가며 G 완료에는 새 표본 3개가 필요하다. 부분 토크 복구 결과는 `partial_torque_recovery`에 남는다.
 
 종료 시 짧은 broadcast OFF와 개별 ACK/OFF 확인을 사용하며 운동 재시도 횟수와 별도로 확인한다. 응답이 돌아오지 않으면 OFF/설정 복구를 성공으로 표시하지 않는다. `results/recorded_motion/recorded_motion_*/result.json`의 `communication_repair_policy`, `communication_pause_policy`, `communication_pause_events`로 적용판과 재개 결과를 구분한다.
 
@@ -33,14 +33,14 @@ G 준비·가로·세로·목표 면 선택의 각 구간과 G 유지에 같은 
 
 ## 소스 준비와 장치 없는 검사
 
-오른손 저장소의 `hardware/right_hand`를 사용한다. 기준267개 원본은 보존하고 `right_hand_rotation_20261125/middleware_speed_rotation/manifest.json`의290개 참조와 새 후보를 고정한다. `grip_transport_recovery_20261125.py`, `serial_error_observer_20261125.py`, 기존1초 복구 모듈 및 `grip_pause_resume_10s_trial_20261125.py`의 해시도 확인한다. 두 저장소의 변경을 함께 준비하고 `check_recorded_motion.py`를 통과시킨다. 미들웨어 Python에 NumPy가 필요하며 실제 구동 환경에는 패키지의 `hardware` extra에 고정한 `dynamixel-sdk==4.1.0`도 준비한다. 설치된 원래 PC의 `.runtime`을 복사할 필요는 없다.
+기본 자료는 미들웨어의 `hardware/right_hand`다. 고정한 manifest와 원본 자료의 해시가 일치할 때만 실행한다. 포함된 자료의 줄바꿈은 정확한 원본 해시로 되돌릴 수 있을 때 임시 실행 사본에 복원한다. 별도 원본 폴더를 쓸 때는 `--source-root`를 지정한다.
 
 ```powershell
-python -B scripts/check_recorded_motion.py --source-root 'C:/path/right_rl_with_mujoco/hardware/right_hand'
+python -B scripts/check_recorded_motion.py
 python -B scripts/check_execution_contract.py
 ```
 
-첫 명령은 장치를 열지 않는다. 고정한 manifest SHA256,현재290개 참조, 후보와 같은 G 끝점 및 복구 모듈4개의 별도 해시를 확인한다. 소스가 바뀌면 거부한다. 소스 버전을 갱신할 때는 경로·범위·검사를 다시 검토해 pin을 갱신해야 한다.
+첫 명령은 장치 없이 원본 해시와 경로, G 끝점, 복구 소스를 검사한다. 소스 버전을 갱신할 때는 경로와 범위를 다시 검증해야 한다.
 
 기존 코드의 import가 원래 PC의 `../work/Leap_Test/deploy`를 참조했으므로, 그곳의 `leap_hw.py`/`limits.py` 두 파일을 `leap_hand_control/recorded_compat`에 바이트 그대로 보존했다. 각각 SHA256 `bcac41f9ab95a406c3ad571a84c7bdb4a98ff44f420759f204b266b627c452eb`, `4852b466d90023519fc941622ae31e20457bad8518dbb201abb934232d685299`를 확인한 뒤 역사적 import에만 제공한다. 이 파일의 `LeapHW`,3Mbps 기본값·옛 매핑은 새 모터 출력에 쓰지 않는다. 실제 출력은 고정한 기존 `PoseBus`, 현재 ROS 관절 발행은 최신 `joint_mapping`을 사용한다.
 

@@ -1,0 +1,3 @@
+# Preserve the exact historically mixed line endings in these bound files.
+hardware/right_hand/hand12_posture_target_100.py -text
+hardware/right_hand/hand_prepare_full.py -text

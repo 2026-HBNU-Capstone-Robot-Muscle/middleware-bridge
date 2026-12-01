@@ -233,6 +233,9 @@ class CommandSequence:
             return 'ros_next_command_G_boundary'
         return f'ros_{self.active[0]}_G_hold'
 
+    def reset_hold_confirmation(self):
+        self.confirmed, self.previous_state = 0, None
+
     @staticmethod
     def period(index, moving):
         return .075
@@ -264,6 +267,7 @@ class SourceRuntime:
     def run(self, stop, requests, sample, completed, ready):
         pose, plan = self.assets.import_controller()
         recovery = self.assets.recovery_controller()
+        partial = self.assets.partial_recovery_controller()
         from final_grip_single_instance_20261116 import SingleInstance
         report = dict(status='starting', holding=False, all_torque_off_verified=False,
                       settings_restored=False, source_commit=self.assets.summary()['source_commit'])
@@ -279,7 +283,7 @@ class SourceRuntime:
 
         tracker = self.communication
 
-        class ObservedBus(recovery.PauseBus):
+        class ObservedBus(partial.RecoveryBus):
             _last_full_read = None
 
             def _motion_operation(self):
@@ -324,7 +328,13 @@ class SourceRuntime:
                 except TimeoutError as exc:
                     return None, -3001, 0, dict(reason=str(exc))
                 self._last_full_read = state, began
+                self._notice_partial(state)
                 return state, 0, 0, dict(read_method='full16_sync')
+
+            def recovery_read(self, deadline):
+                state = super().recovery_read(deadline)
+                self._last_full_read = state, self._last_full_read[1]
+                return state
 
             def off(self):
                 # run_pose calls off() from finally, before its exception reaches run().
@@ -449,7 +459,7 @@ class SourceRuntime:
 
         failure = None
         try:
-            with SingleInstance(self.assets.root / '.final_grip_pose.lock'):
+            with SingleInstance(self.assets.lock_root / '.final_grip_pose.lock'):
                 bus = ObservedBus(report, cancel)
                 if self.expected_port and report['port'].casefold() != self.expected_port.casefold():
                     raise RuntimeError('Detected source USB port differs from explicitly selected port; no writes.')
@@ -475,7 +485,8 @@ class SourceRuntime:
                 if (request_preflight_deadline is not None
                         and time.monotonic() >= request_preflight_deadline):
                     raise RuntimeError('Recorded request preflight exceeded its READ deadline.')
-                with sequence.runtime_limits(), recovery_sampling(recovery, tracker, validated):
+                with sequence.runtime_limits(), recovery_sampling(recovery, tracker, validated,
+                        partial=partial, reset_hold=sequence.reset_hold_confirmation):
                     pose.run_pose(bus, initial, start, rows, report, cancel,
                                   sequence=sequence, limit=float('inf'))
         except pose.OperatorStop:

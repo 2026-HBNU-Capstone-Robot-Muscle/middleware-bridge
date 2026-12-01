@@ -4,13 +4,14 @@
 
 ## 준비
 
-두 저장소의 `feature/hardware`를 받는다. 오른손 자료 기준 커밋은 `fe0bdc001802b6cd8fd4d63eb4b0812accd72efc`이며 경로는 저장소 루트가 아닌 **`right_rl_with_mujoco/hardware/right_hand`**다. 이 경로의 원본 해시는 첫 실행 전에 검사한다. 11/26 로컬 SAC·간결화·떨림 완화 시험판은 이번 이식에 포함하지 않았다.
+미들웨어 `main`을 받는다. 기본 오른손 자료는 이 저장소의 `hardware/right_hand`에 있다. 별도 경로를 지정할 때는 원본 해시가 일치하는 자료를 사용한다. Windows에서 체크아웃 방식에 따라 바뀐 줄바꿈은 원본 해시를 복원할 수 있을 때 임시 실행 사본에 반영한다.
 
 팀의 Windows 설치 절차로 환경을 설치한 뒤 다음을 실행한다. `pixi.toml`과 잠금 파일에는 `dynamixel-sdk==4.1.0`, `pyserial==3.5`가 포함돼 있다. 다른 PC에 원래 COM7을 그대로 적용하지 말고 실제 포트를 지정한다.
 
 ```powershell
 pixi install --locked
 pixi run build-windows
+pixi run python -B scripts/check_recorded_motion.py
 pixi shell
 . .\.colcon-win\install\local_setup.ps1
 ```
@@ -23,12 +24,11 @@ ros2 run leap_hand_control leap_hand_primitive_server
 
 ## 오른손 단독 실기 노드
 
-기존 로봇 CMD와 GUI가 실행한 LEAP 서버를 정상 종료한다. 모터 포트 소유자는 하나여야 한다. 다음 예제의 자료 경로와 포트를 현재 PC에 맞춘다.
+기존 로봇 CMD와 GUI가 실행한 LEAP 서버를 정상 종료한다. 모터 포트 소유자는 하나여야 한다. 다음 예제의 포트를 현재 PC에 맞춘다.
 
 ```powershell
 .\scripts\windows\run_leap_adapter.ps1 `
   -Mode recorded `
-  -SourceRoot 'C:\robot\right_rl_with_mujoco\hardware\right_hand' `
   -Port COM7 `
   -EnableRecordedHardware
 ```
@@ -38,7 +38,7 @@ ros2 run leap_hand_control leap_hand_primitive_server
 ```powershell
 ros2 run leap_hand_control leap_hand_primitive_server --ros-args `
   -p hardware_enabled:=true `
-  -p 'recorded_source_root:=C:\robot\right_rl_with_mujoco\hardware\right_hand' `
+  -p "recorded_source_root:=$((Resolve-Path '.\hardware\right_hand').Path)" `
   -p port:=COM7
 ```
 
@@ -61,7 +61,7 @@ ros2 action send_goal /leap_hand/execute_primitive system_interfaces/action/Exec
 
 직접 가로·세로 요청의 `target_face`는 메타데이터이며 원하는 큐브 면 방향을 보증하지 않는다. 목표 면 선택인 `orient_face_up_and_support`는 현재 면 순서를 명시해야 한다. [방향 대응](recorded-orientation.md)을 따른다. 저장 경로에 SAC/shadow action을 섞으면 거부한다.
 
-75ms, 준비·가로 최종 받침2틱/허용 구간 최대6틱, 450mA·현재 PID와 기존 건강·추종·고정관절 검사를 재사용한다. 첫 준비와 요청 사이 G 유지를 포함해 최대10초 READ 복구를 사용한다. 로봇 CMD의 SPACE/A/B는 ROS 실행에 필요하지 않다.
+초기 G 진입은 75ms/최대 2틱이다. 가로 회전 후 느렸던 파지 복귀에는 실물에서 확인한 단독판과 같은 목표를 사용한다. 가로 회전 자체와 세로 경로는 이전 목표를 사용한다. 최대 6틱, 450mA, PID와 기존 추종 검사를 유지하며 통신 오류 뒤 일부 토크가 꺼지면 확인을 거쳐 한 세션에 한 번 복구를 시도한다. 복구 중에는 지지가 미확인으로 표시된다. 로봇 CMD의 SPACE/A/B는 ROS 실행에 필요하지 않다.
 
 ## 상태와 정지
 
