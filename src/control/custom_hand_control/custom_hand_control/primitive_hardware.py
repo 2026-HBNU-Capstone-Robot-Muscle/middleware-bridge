@@ -103,6 +103,11 @@ class Hardware:
             c['min_tick'], c['max_tick'] = low - margin, high + margin
             print(f"Provisional wrist range: goals={low}..{high}, "
                   f"feedback={c['min_tick']}..{c['max_tick']} (margin={margin} ticks)", flush=True)
+        if 'release_tick' in c:
+            release_tick = c['release_tick']
+            low, high = self.wrist_goal_range
+            if type(release_tick) is not int or not low <= release_tick <= high:
+                raise ValueError('Invalid wrist release_tick: target is outside the wrist goal range')
         filename = self.cfg['policy']['filename']
         if Path(filename).name != filename or Path(filename).suffix.lower() != '.zip':
             raise ValueError('policy.filename must identify a ZIP in the installed models directory')
@@ -521,12 +526,12 @@ class Hardware:
         if self._read(40, 1) != 1:
             raise Fault('Wrist torque lost before release return')
 
-        reference = self.c['reference_tick']
+        release_tick = self.c.get('release_tick', self.c['reference_tick'])
         current = self._pos()
-        if abs(current - reference) > self.c['tolerance']:
-            self._move_released_wrist(reference, timeout=15., check=check)
+        if abs(current - release_tick) > self.c['tolerance']:
+            self._move_released_wrist(release_tick, timeout=15., check=check)
         else:
-            print(f'Wrist already at reference: {current} tick', flush=True)
+            print(f'Wrist already at release position: {current} tick', flush=True)
 
         check()
         self.close(retry_wrist_off=True)
