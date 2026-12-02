@@ -19,8 +19,9 @@ REGRIP_TICKS = 100
 HALF_TURN_REGRIP_TICKS = 75
 SECOND_QUARTER_REGRIP_TICKS = 50
 FINAL_REGRIP_TICKS = 50
+HALF_TURN_FINAL_REGRIP_TICKS = 25
 REGRIP_SECONDS = 1.0
-WRIST_CUMULATIVE_ANGLES = {-1: (50, 100), 1: (50, 95), 2: (47.5, 95, 140, 185)}
+WRIST_CUMULATIVE_ANGLES = {-1: (50, 105), 1: (50, 100), 2: (47.5, 95, 140, 190)}
 
 
 def wrist_segment_targets(calibration, base, turns):
@@ -286,7 +287,8 @@ class Hardware:
         previous = self.last_goal
         if previous is None:
             previous = {row['id']: row['position_tick'] for row in rows}
-        self._set_regrip_targets(previous, FINAL_REGRIP_TICKS, final=True)
+        final_pull = FINAL_REGRIP_TICKS if self.rotation_quarter_turn else HALF_TURN_FINAL_REGRIP_TICKS
+        self._set_regrip_targets(previous, final_pull, final=True)
         self.rotation_phase = 'final_regrip'
         print(f'Wrist final regrip: finger targets '
               f'{dict(sorted(self.regrip_targets.items()))}', flush=True)
@@ -296,7 +298,7 @@ class Hardware:
         if self.rotation_quarter_turn and not self.rotation_remaining:
             budget += SECOND_QUARTER_REGRIP_TICKS
         if final:
-            budget += FINAL_REGRIP_TICKS
+            budget += pull
         targets={}
         for motor in self.cfg['motors']:
             motor_id=motor['id']

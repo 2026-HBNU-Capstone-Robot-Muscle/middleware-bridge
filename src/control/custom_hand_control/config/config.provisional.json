@@ -31,9 +31,9 @@
         "evidence": null,
         "zero_tick": 2292,
         "tendon_at_zero": -0.0873,
-        "tendon_per_tick": -0.0035378378378378376,
+        "tendon_per_tick": -0.0032623052959501555,
         "status": "user_approved_provisional",
-        "mapping_note": "User-reported open reference 2292 and provisional closing target 1700 linearly map the current policy endpoints; mechanical limits and finger posture remain unverified."
+        "mapping_note": "User-reported open reference 2292 and provisional closing target 1650 linearly map the current policy endpoints; mechanical limits and finger posture remain unverified."
       },
       "limits": {
         "verified": false,
@@ -47,10 +47,10 @@
         "profile_velocity_raw": null
       },
       "initial_position_tick": 2292,
-      "provisional_close_tick": 1700,
+      "provisional_close_tick": 1650,
       "open3_reference_tick": 2670,
       "close3_reference_tick": 2273,
-      "command_floor_tick": 1700
+      "command_floor_tick": 1650
     },
     {
       "id": 1,
@@ -64,9 +64,9 @@
         "evidence": null,
         "zero_tick": 1299,
         "tendon_at_zero": 0.0,
-        "tendon_per_tick": -0.0035259259259259254,
+        "tendon_per_tick": -0.003252173913043478,
         "status": "user_approved_provisional",
-        "mapping_note": "User-reported open reference 1299 and provisional closing target 705 linearly map the current policy endpoints; mechanical limits and finger posture remain unverified."
+        "mapping_note": "User-reported open reference 1299 and provisional closing target 655 linearly map the current policy endpoints; mechanical limits and finger posture remain unverified."
       },
       "limits": {
         "verified": false,
@@ -80,10 +80,10 @@
         "profile_velocity_raw": null
       },
       "initial_position_tick": 1299,
-      "provisional_close_tick": 705,
+      "provisional_close_tick": 655,
       "open3_reference_tick": 778,
       "close3_reference_tick": 339,
-      "command_floor_tick": 705
+      "command_floor_tick": 655
     },
     {
       "id": 2,
@@ -97,9 +97,9 @@
         "evidence": null,
         "zero_tick": 2749,
         "tendon_at_zero": -0.0441,
-        "tendon_per_tick": -0.0022069546891464696,
+        "tendon_per_tick": -0.0020964964964964965,
         "status": "user_approved_provisional",
-        "mapping_note": "User-reported open reference 2749 and provisional closing target 1800 linearly map the current policy endpoints; mechanical limits and finger posture remain unverified."
+        "mapping_note": "User-reported open reference 2749 and provisional closing target 1750 linearly map the current policy endpoints; mechanical limits and finger posture remain unverified."
       },
       "limits": {
         "verified": false,
@@ -113,10 +113,10 @@
         "profile_velocity_raw": null
       },
       "initial_position_tick": 2749,
-      "provisional_close_tick": 1800,
+      "provisional_close_tick": 1750,
       "open3_reference_tick": 2897,
       "close3_reference_tick": 2365,
-      "command_floor_tick": 1800
+      "command_floor_tick": 1750
     },
     {
       "id": 3,
@@ -130,9 +130,9 @@
         "evidence": null,
         "zero_tick": 2378,
         "tendon_at_zero": 0.0,
-        "tendon_per_tick": -0.0030890855457227136,
+        "tendon_per_tick": -0.002876923076923077,
         "status": "user_approved_provisional",
-        "mapping_note": "User-reported open reference 2378 and provisional closing target 1700 linearly map the current policy endpoints; mechanical limits and finger posture remain unverified."
+        "mapping_note": "User-reported open reference 2378 and provisional closing target 1650 linearly map the current policy endpoints; mechanical limits and finger posture remain unverified."
       },
       "limits": {
         "verified": false,
@@ -146,16 +146,16 @@
         "profile_velocity_raw": null
       },
       "initial_position_tick": 2378,
-      "provisional_close_tick": 1700,
+      "provisional_close_tick": 1650,
       "open3_reference_tick": 2669,
       "close3_reference_tick": 2190,
-      "command_floor_tick": 1700
+      "command_floor_tick": 1650
     }
   ],
   "read_method": "sync",
   "initial_pose_file": "initial_pose.open3.json",
   "initial_pose_note": "User-reported new initial ticks ID1=1299, ID2=2749, ID3=2378, ID4=2292. Historical open3 reference fields are retained as original pose records; these new initial positions and endpoint interpolation are provisional.",
   "mapping_status": "user_approved_provisional",
-  "provisional_note": "User-reported provisional initial ticks ID1=1299, ID2=2749, ID3=2378, ID4=2292; closing targets ID1=705, ID2=1800, ID3=1700, ID4=1700. These are not verified mechanical limits.",
+  "provisional_note": "User-reported provisional initial ticks ID1=1299, ID2=2749, ID3=2378, ID4=2292; closing targets ID1=655, ID2=1750, ID3=1650, ID4=1650. These are not verified mechanical limits.",
   "deployment_status": "user_approved_provisional_v5_mapping"
 }
