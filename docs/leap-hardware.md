@@ -52,7 +52,9 @@ ros2 run leap_hand_control leap_hand_primitive_server --ros-args `
 .\scripts\windows\run_leap_adapter.ps1 -Mode recorded -Port COM7 -EnableRecordedHardware -FastGripTrial
 ```
 
-직접 ROS 노드를 시작할 때는 `-p recorded_fast_grip_trial:=true`가 같은 옵션이다. 이 옵션은 첫 G 준비의 이동 구간을 3배속으로, 가로 회전 후 파지 복귀의 선택 구간을 10배속으로 설정한다. 세로 복귀에서는 검지를 유지하고 중지만 움직이는 첫 구간의 중복 목표를 줄인다. 회전 구간, 최종 G, 부분 토크 자동 복구는 기존 경로와 조건을 사용한다. 먼저 장치 없이 `python -B scripts/check_recorded_motion.py --fast-grip-trial`로 자료를 확인할 수 있다.
+직접 ROS 노드를 시작할 때는 `-p recorded_fast_grip_trial:=true`가 같은 옵션이다. 가로와 세로의 파지 복귀 구간을 줄였다. 세로 회전 진입은 기록된 자세로 엄지를 먼저 옮긴 뒤 검지와 중지를 옮긴다. 75ms 기본 주기에서 엄지는 최대 6틱, 검지와 중지는 최대 4틱으로 움직인다. 최종 G 검증은 독립적인 상태 읽기 3회로 수행한다. 먼저 장치 없이 `python -B scripts/check_recorded_motion.py --fast-grip-trial`로 자료를 확인할 수 있다.
+
+동작 중 응답이 끊기면 다음 목표 전송을 멈추고 최대 10초 동안 상태를 다시 읽는다. 응답이 돌아오면 전체 상태를 검사하고, 일부 모터의 토크가 꺼진 경우 자세를 확인한 뒤 같은 목표로 복귀한다. 전체 토크 OFF를 확인하지 못했다는 오류가 나오면 로봇이나 큐브를 만지기 전에 모터 전원을 끈다.
 
 큐브는 기존 단독 실기와 같은 방법으로 올리고, 다른 PowerShell 창에도 같은 Pixi/ROS overlay를 적용한다. 아래 명령은 실제 모터 동작을 요청한다.
 

@@ -20,7 +20,7 @@ RECOVERY_SOURCE_HASHES = {
     'grip_pause_resume_20261125.py': 'a1d445cc8457cb0a324215c2b852f7b7984fa97069a6ff3583542885213c3dfa',
     'grip_pause_resume_10s_trial_20261125.py': '93433e0bfadc5f147721d3e943a7b9e3457d071475d853dca4be0df8248b9e02',
     'leap_keyboard_rotate_grip_20261125.py': '178972a49d8589bbca6d533c295558a712a804515efd54433d897605d652b065',
-    'leap_keyboard_rotate_grip_auto_recovery_20261201.py': '541b6e9ebb362af90e340b75a9a7faaf1d39dedd7dc1e57780a17cfed80bd16a',
+    'leap_keyboard_rotate_grip_auto_recovery_20261201.py': 'de1414ce739344dc17c4b021c7502f65d9ca69a846ee951ad591c63ae14924b1',
     'leap_keyboard_rotate_grip_fast_return_3x_20261201.py': '2f5d1bcd8460c5546b4d206e789bfb6cceb24ba291f9c4eb42bc547e0da61468',
 }
 TRIAL_SOURCE_HASHES = {
@@ -159,6 +159,9 @@ class RecordedAssets:
         self._retime_horizontal()
         if self.fast_grip_trial:
             self._retime_vertical_trial()
+            self._compact_grip_return('horizontal')
+            self._compact_grip_return('vertical')
+            self._lead_vertical_thumb(dense_phases[dh:])
 
     def _retime_horizontal(self):
         self.import_controller()
@@ -181,6 +184,105 @@ class RecordedAssets:
         return dict(rows=self.goals[kind], dense=self.dense_goals[kind],
                     indices=self.source_indices[kind],
                     labels=[f'trial_{kind}_'+str(p).removeprefix(prefix) for p in self.phases[kind]])
+
+    def _lead_vertical_thumb(self, dense_phases):
+        from vertical_speed_retime_20261125 import select_rows
+
+        # Two identical, torque-OFF readings, 2026-12-02 at 15:36:20 KST.
+        taught_thumb = np.array([2715, 3149, 3193, 2611])
+        approach = np.flatnonzero(dense_phases == 'v_direct_forward_index_middle_to_pitch_start')
+        lower = np.flatnonzero(dense_phases == 'v_direct_forward_pitch_thumb_lower_first')
+        source = self.source_indices['vertical']
+        dense = self.dense_goals['vertical'].copy()
+        begin = int(approach[0])
+        start = dense[begin-1].copy()
+        count = (int(np.max(abs(taught_thumb - start[:4]))) + 1) // 2
+        lead = np.repeat(start[None, :], count + 6, axis=0)
+        lead[:count, :4] = np.rint(np.linspace(start[:4], taught_thumb, count+1)[1:])
+        lead[count:, :4] = taught_thumb
+        dense[approach, :4] = taught_thumb
+        _, _, approach_selection, _ = select_rows(
+            lead[-1], dense[approach], dense_phases[approach], factor=2)
+        # Match the original thumb endpoint without backtracking to the old
+        # starting pose once the index and middle fingers are in place.
+        dense[lower, :4] = np.rint(np.linspace(taught_thumb, dense[lower[-1], :4],
+                                                len(lower)+1)[1:])
+        dense = np.concatenate((dense[:begin], lead, dense[begin:]))
+        dense_labels = np.concatenate((dense_phases[:begin],
+            np.repeat('v_direct_forward_taught_thumb_lead', len(lead)), dense_phases[begin:]))
+        insert = np.searchsorted(source, begin)
+        resume = np.searchsorted(source, approach[-1]+1)
+        # Pick every third original 2-tick sample while moving, then keep all
+        # six samples at the taught pose for settling.
+        selected_lead = np.r_[np.arange(0, count-1, 3), np.arange(count-1, len(lead))]
+        indices = np.r_[source[:insert], begin+selected_lead,
+                        approach[approach_selection]+len(lead), source[resume:]+len(lead)]
+        old_limits = self.step_limits['vertical']
+        limits = np.r_[old_limits[:insert], np.full(len(selected_lead), 6),
+                       np.full(len(approach_selection), 4), old_limits[resume:]]
+        goals = dense[indices]
+        if (np.max(abs(np.diff(np.vstack([self.grip, dense]), axis=0))) > 2
+                or np.any(np.max(abs(np.diff(np.vstack([self.grip, goals]), axis=0)), axis=1) > limits)):
+            raise ValueError('Taught thumb sequence exceeds the checked vertical step limits.')
+        _, plan = self.import_controller()
+        plan.TwoAxisCycle().check_rows(self.grip, dense, plan.ORIGINAL_BOUNDS)
+        self.dense_goals['vertical'] = dense
+        self.source_indices['vertical'] = indices
+        self.step_limits['vertical'] = limits
+        self.goals['vertical'] = goals
+        self.phases['vertical'] = dense_labels[indices]
+        self.vertical_taught_thumb = taught_thumb.tolist()
+
+    def _compact_grip_return(self, kind):
+        phases = self.phases[kind]
+        source = self.source_indices[kind]
+        dense = self.dense_goals[kind]
+        goals = self.goals[kind]
+        keep = np.ones(len(source), dtype=bool)
+        faster_phases = set()
+        hold = ('h_return_fixed_grip_hold' if kind == 'horizontal'
+                else 'v_direct_forward_pitch_source_stage_11_loaded_new_pose_hold')
+        hold_rows = np.flatnonzero(phases == hold)
+        if len(hold_rows) > 24 and np.all(goals[hold_rows] == goals[hold_rows[0]-1]):
+            keep[hold_rows[23:-1]] = False  # Keep 24 samples, including the source endpoint.
+
+        if kind == 'horizontal':
+            repeat = np.all(goals[1:-1] == goals[:-2], axis=1)
+            ends_repeat = np.any(goals[1:-1] != goals[2:], axis=1)
+            begins_repeat = np.r_[True, np.any(goals[1:-2] != goals[:-3], axis=1)]
+            close = np.isin(phases[1:-1], ('h_return_fixed_grip_close_index_lead',
+                                          'h_return_fixed_grip_close'))
+            interior = (phases[1:-1] == phases[:-2]) & (phases[1:-1] == phases[2:])
+            keep[1:-1] &= ~(close & interior & repeat & begins_repeat & ends_repeat)
+        else:
+            for phase in ('v_direct_return_lower_index_middle_receiving',
+                          'v_direct_return_thumb_lower_before_support',
+                          'v_direct_return_final_taught_1_index_lead',
+                          'v_direct_return_final_taught_1'):
+                band = np.flatnonzero(phases == phase)
+                if not len(band) or np.any(np.diff(band) != 1):
+                    raise ValueError('Expected one continuous vertical return phase: ' + phase)
+                for middle in band[1:-1:2]:
+                    left, right = source[middle-1], source[middle+1]
+                    region = dense[left:right+1]
+                    delta = region[-1] - region[0]
+                    if np.max(abs(delta)) > 12 or np.any(np.all(
+                            np.diff(goals[middle-1:middle+2], axis=0) == 0, axis=1)):
+                        continue
+                    # Preserve joint reversals and follow the original path to within one tick.
+                    steps = np.diff(region, axis=0)
+                    if (np.any((steps != 0) & (np.sign(steps) != np.sign(delta)))
+                            or np.max(abs(region - (region[0] + np.linspace(
+                                0., 1., len(region))[:, None] * delta))) > 1. + 1e-9):
+                        continue
+                    keep[middle] = False
+                faster_phases.add('trial_vertical_' + phase.removeprefix('v_'))
+
+        selected = source[keep]
+        compiled = self._compiled(kind)
+        revised = dict(rows=dense[selected], indices=selected,
+                       labels=np.asarray(compiled['labels'])[keep])
+        self._apply_selection(kind, revised, faster_phases, 12)
 
     def _apply_selection(self, kind, revised, phases, maximum):
         source = self.source_indices[kind]
@@ -256,6 +358,9 @@ class RecordedAssets:
                     horizontal_fast_return_goals=len(self.goals['horizontal']),
                     vertical_return_goals=len(self.goals['vertical']),
                     fast_grip_trial=self.fast_grip_trial,
+                    vertical_pitch_approach_step_limit_ticks=4 if self.fast_grip_trial else 6,
+                    vertical_taught_thumb_ticks=getattr(self, 'vertical_taught_thumb', None),
+                    vertical_taught_thumb_step_limit_ticks=6 if self.fast_grip_trial else None,
                     index_then_middle_per_final_stage=True,
                     maximum_motion_step_ticks=20 if self.fast_grip_trial else 6,
                     entry_maximum_step_ticks=6 if self.fast_grip_trial else 2,

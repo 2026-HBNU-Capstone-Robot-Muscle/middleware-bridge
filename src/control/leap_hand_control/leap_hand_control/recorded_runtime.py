@@ -22,9 +22,14 @@ def motor_sample(state, acquired_at):
                       integers(state['temperature']), integers(state['torque']), integers(state['error']))
 
 
-def full_sync_snapshot(bus, fields, *, budget_s=.2):
+def full_sync_snapshot(bus, fields, *, budget_s=.2, first_id=1, trace=None):
     """Read one full telemetry block per motor using a single Sync READ."""
     ids = list(range(1, 17))
+    if first_id not in ids:
+        raise ValueError('Invalid first motor ID')
+    ids = ids[first_id-1:] + ids[:first_id-1]
+    if trace is not None:
+        trace.update(first_id=first_id, completed_ids=[])
     values = {name: np.empty(16, dtype=np.int64) for name, _, _ in fields}
     deadline = time.monotonic() + min(.2, budget_s)
     bus.cancel_callback()
@@ -50,11 +55,58 @@ def full_sync_snapshot(bus, fields, *, budget_s=.2):
             for name, address, size in fields:
                 offset = address - 64
                 values[name][motor-1] = int.from_bytes(data[offset:offset+size], 'little')
+            if trace is not None:
+                trace['completed_ids'].append(motor)
         if time.monotonic() >= deadline:
             raise TimeoutError('Complete Sync READ exceeded shared200ms')
         return values
     finally:
         bus.port.is_using = False
+
+
+def reopen_silent_adapter(bus, event, list_ports):
+    """Renew only the host handle after sustained no-reply attempts during a motion pause."""
+    if ('host_reopen' in event or not bus._motion_paused or bus._shutdown_started
+            or bus.read_only or not bus.controlled or bus.port.is_using):
+        return
+    # The last row is the current, still unissued read.
+    recent = event['attempts'][-13:-1]
+    if len(recent) != 12:
+        return
+    for attempt in recent:
+        d = attempt.get('details', {})
+        first_missing = (d.get('reason') == 'ID1 Sync READ comm=-3001'
+                         or (d.get('first_incomplete_id') == 1 and not d.get('completed_ids')
+                             and d.get('received_data_bytes') == 0))
+        if (attempt.get('communication') != -3001 or attempt.get('device_error') != 0
+                or attempt.get('quiet', {}).get('discarded_bytes') != 0 or not first_missing):
+            return
+    serial = bus.port.ser
+    def matches_original():
+        matches = [p.device for p in list_ports() if (p.vid, p.pid, p.serial_number)
+                   == (0x0403, 0x6014, 'FTBENPSAA')]
+        return matches == [bus.report['port']] and serial.port == matches[0]
+
+    trace = event['host_reopen'] = dict(after_attempt=recent[-1]['attempt'], status='checking')
+    if not matches_original() or serial.baudrate != 1000000 or not serial.is_open:
+        trace['status'] = 'skipped_identity_or_port_changed'
+        return
+    bus.cancel_callback()
+    try:
+        serial.close()
+        serial.open()  # Same pyserial instance, settings, SDK transport and packet guards.
+        if not matches_original():
+            serial.close()
+            raise RuntimeError('USB adapter identity changed during host reopen')
+        observer = getattr(bus, '_driver_error_observer', None)
+        if observer is not None:
+            from serial_error_observer_20261125 import handle_value
+            observer.handle = handle_value(serial._port_handle)
+        trace['status'] = 'opened_awaiting_full_health'
+    except Exception as exc:
+        trace.update(status='failed', error=str(exc))
+        raise
+    bus.cancel_callback()
 
 
 def verify_sync_off(bus, fields, report):
@@ -201,6 +253,8 @@ class CommandSequence:
                     source_candidate_sha256=self.assets.manifest['candidate_sha256'],
                     automatic_stage_transitions_enabled=True, phase_gate_indices={},
                     intermediate_OFF_included=False, period_seconds=.075,
+                    tracking_pacing_thresholds_ticks=[40, 56],
+                    tracking_pacing_periods_seconds=[.1125, .150],
                     fast_grip_trial=self.assets.fast_grip_trial,
                     maximum_step_ticks=20 if self.assets.fast_grip_trial else 6,
                     entry_maximum_step_ticks=6 if self.assets.fast_grip_trial else 2,
@@ -250,9 +304,17 @@ class CommandSequence:
     def reset_hold_confirmation(self):
         self.confirmed, self.previous_state = 0, None
 
-    @staticmethod
-    def period(index, moving):
-        return .075
+    def period(self, index, moving):
+        state = getattr(self.bus, 'last_reviewed_state', None)
+        if not moving or state is None:
+            return .075
+        predicted = int(np.max(abs(self.rows_list[index] - state['position'])))
+        delay = .150 if predicted >= 56 else (.1125 if predicted >= 40 else .075)
+        if delay > .075:
+            log = self.report.setdefault('tracking_pacing', dict(slowed_cycles=0, worst_predicted_ticks=0))
+            log['slowed_cycles'] += 1
+            log['worst_predicted_ticks'] = max(log['worst_predicted_ticks'], predicted)
+        return delay
 
     @staticmethod
     def ready(index):
@@ -330,20 +392,34 @@ class SourceRuntime:
             def pause_probe(self, method, deadline):
                 # Two full Sync READs fit in the same 200ms confirmation window.
                 # Alternate pairs with the original paired/unicast probes.
-                attempt = report['communication_pause_events'][-1]['attempts'][-1]
+                from serial.tools.list_ports import comports
+                event = report['communication_pause_events'][-1]
+                reopen_silent_adapter(self, event, comports)
+                if time.perf_counter() >= deadline:
+                    return None, -3001, 0, dict(reason='Pause probe time expired')
+                attempt = event['attempts'][-1]
                 self.resumed_on_sync = (attempt['attempt'] - 1) % 4 < 2
                 if not self.resumed_on_sync:
                     return super().pause_probe(method, deadline)
                 attempt['method'] = 'full16_sync'
                 began = time.monotonic()
+                first_id = 1
+                if event.get('host_reopen', {}).get('status') == 'opened_awaiting_full_health':
+                    # Start on a different finger on successive full reads so one
+                    # missing responder cannot hide every other reply in the log.
+                    reads = event.get('sync_reads_after_reopen', 0)
+                    first_id = 1 + (8 + 5 * reads) % 16
+                    event['sync_reads_after_reopen'] = reads + 1
+                trace = dict(read_method='full16_sync')
                 try:
                     state = full_sync_snapshot(self, pose.FIELDS,
-                                               budget_s=deadline-time.perf_counter())
+                                               budget_s=deadline-time.perf_counter(),
+                                               first_id=first_id, trace=trace)
                 except TimeoutError as exc:
-                    return None, -3001, 0, dict(reason=str(exc))
+                    return None, -3001, 0, dict(trace, reason=str(exc))
                 self._last_full_read = state, began
                 self._notice_partial(state)
-                return state, 0, 0, dict(read_method='full16_sync')
+                return state, 0, 0, trace
 
             def recovery_read(self, deadline):
                 state = super().recovery_read(deadline)
@@ -367,6 +443,7 @@ class SourceRuntime:
             def _recover_idle_read(self, cause):
                 from combined_quiet_reserve_20261029 import quiet
 
+                method = 'sync'
                 while True:
                     self.cancel_callback()
                     stamp = time.perf_counter()
@@ -376,6 +453,8 @@ class SourceRuntime:
                             f'Idle READ recovery exhausted (3 retries/10s): {cause}') from cause
                     self._read_recovery_times = [*recent, stamp]
                     report.setdefault('idle_read_retries', []).append(str(cause))
+                    attempts = report.setdefault('idle_read_fallback_attempts', [])
+                    attempts.append(dict(method=method, cause=str(cause)))
 
                     try:
                         quiet(self, stamp + .2, {})
@@ -388,18 +467,28 @@ class SourceRuntime:
                     try:
                         for _ in range(2):
                             acquired = time.monotonic()
-                            state = full_sync_snapshot(self, pose.FIELDS)
+                            if method == 'sync':
+                                state = full_sync_snapshot(self, pose.FIELDS)
+                            else:
+                                state, comm, error, _ = self._unicast_full_health()
+                                if error or comm not in (0, -3001, -3002):
+                                    raise RuntimeError(f'Full16 READ device/transport error: {comm}, {error}')
+                                if comm or state is None:
+                                    raise TimeoutError('Full16 unicast READ incomplete')
                             motor_sample(state, acquired).validate()
                     except TimeoutError as exc:
                         # Start the pair again after a partial or late read.
                         cause = exc
+                        method = 'unicast'
                         continue
+                    attempts[-1]['validated_pair'] = True
                     return state, acquired
 
             def snapshot(self, *, idle_poll=False):
                 began = time.monotonic()
                 # The startup and idle paths read directly, outside the motion sampler.
                 idle_read = 'accepted_start_goal' not in report
+                failures_before = len(report.get('read_failures', ()))
                 recovered_idle = False
                 if idle_read:
                     tracker.reading(began)
@@ -435,27 +524,23 @@ class SourceRuntime:
                         'Complete Sync READ exceeded shared200ms',
                         'Shared200ms expired before Sync READ',
                         'Shared200ms expired after Sync READ transmit',
+                        'Shared200ms expired during READ resynchronization; no target advance',
+                        'Full16 health read not confirmed within200ms; no target advance',
                     )
-                    if (idle_poll or self.controlled or str(exc) not in deadline_errors
-                            or getattr(self, '_idle_retry_active', False)):
+                    failed_reads = report.get('read_failures', [])[failures_before:]
+                    transient_read = (str(exc) == 'Repeated/error health read; no target advance'
+                                      and bool(failed_reads) and all(
+                                          x.get('communication') in (-3001, -3002)
+                                          and x.get('device_error') == 0 for x in failed_reads))
+                    if (idle_poll or shutdown or self.controlled
+                            or not (isinstance(exc, TimeoutError)
+                                    or str(exc) in deadline_errors or transient_read)):
                         raise
-                    stamp = time.perf_counter()
-                    recent = [at for at in self._read_recovery_times if stamp - at < 10.]
-                    if len(recent) >= 3:
-                        raise
-                    self._read_recovery_times = [*recent, stamp]
                     was_pending = tracker.status(began)['active']
                     tracker.missing(began)
-                    report.setdefault('idle_read_retries', []).append(str(exc))
-                    # Both reads must complete under the original per-read limit.
-                    self._idle_retry_active = True
-                    try:
-                        first = self.snapshot()
-                        motor_sample(first, self._last_full_read[1]).validate()
-                        state = self.snapshot()
-                        motor_sample(state, self._last_full_read[1]).validate()
-                    finally:
-                        self._idle_retry_active = False
+                    state, acquired = self._recover_idle_read(exc)
+                    self._last_full_read = state, acquired
+                    sample(motor_sample(state, acquired))
                     if not was_pending:
                         tracker.validated()
                     return state
@@ -475,6 +560,8 @@ class SourceRuntime:
         try:
             with SingleInstance(self.assets.lock_root / '.final_grip_pose.lock'):
                 bus = ObservedBus(report, cancel)
+                report.setdefault('communication_pause_policy', {})['port_reopen'] = (
+                    'once_after_12_consecutive_no_reply_attempts_same_USB')
                 if self.expected_port and report['port'].casefold() != self.expected_port.casefold():
                     raise RuntimeError('Detected source USB port differs from explicitly selected port; no writes.')
                 pose.preflight(bus, report, self.assets.grip)  # Read only.

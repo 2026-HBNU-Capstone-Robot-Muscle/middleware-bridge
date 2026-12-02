@@ -38,6 +38,8 @@ class CommunicationRecovery:
                 self.pending_since = began
                 self.pending_deadline = began+budget
                 self.partial_torque = True
+            else:
+                self.pending_deadline = max(self.pending_deadline, self.pending_since+budget)
 
     def validated(self):
         with self.lock:
@@ -109,9 +111,11 @@ def recovery_sampling(controller, tracker, validated, *, partial=None, reset_hol
                 tracker.read_finished()
 
     def restore(*args, **kwargs):
-        tracker.restoring(time.monotonic(), partial.RECOVERY_SECONDS)
+        began = time.monotonic()
+        tracker.restoring(began, partial.RECOVERY_SECONDS)
         reset_hold()
-        return original_restore(*args, **kwargs)
+        return original_restore(*args, **kwargs,
+                                extend_deadline=lambda budget: tracker.restoring(began, budget))
 
     calibrated.sample = sample
     if original_resume is not None:

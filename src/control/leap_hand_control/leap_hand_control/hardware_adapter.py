@@ -196,9 +196,14 @@ class HandAdapter:
         if (not pending and (idle_poll or status.get('guarded_read'))
                 and getattr(self.backend, 'recorded_mode', False) and isinstance(start, (int, float))):
             end = start + MAXIMUM_COMMUNICATION_WAIT_S
+        # A checked partial-torque return has a trajectory-derived deadline.
+        # A READ-only pause still uses the short transport recovery window.
+        returning = (pending and status.get('partial_torque_recovering')
+                     and getattr(self.backend, 'recorded_mode', False))
+        wait_limit = self.command_timeout if returning else MAXIMUM_COMMUNICATION_WAIT_S
         if (not isinstance(start, (int, float)) or not isinstance(end, (int, float))
                 or not math.isfinite(start) or not math.isfinite(end)
-                or not 0 < end-start <= MAXIMUM_COMMUNICATION_WAIT_S+1e-9
+                or not 0 < end-start <= wait_limit+1e-9
                 or not start <= now < end):
             raise AdapterError('COMMUNICATION_RECOVERY_TIMEOUT', 'Bounded motor READ wait expired or invalid.')
         job = self.job

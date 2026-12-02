@@ -158,6 +158,27 @@ class RecoveryTests(unittest.TestCase):
         self.adapter.tick(.31)
         self.assertEqual(self.future.result()[1], 'COMMUNICATION_RECOVERY_TIMEOUT')
 
+    def test_partial_return_keeps_its_planned_deadline_past_read_wait_limit(self):
+        self.moving()
+        self.backend.recorded_mode = True
+        tracker = CommunicationRecovery()
+        self.backend.communication_status = tracker.status
+        tracker.restoring(.05, 6.)
+        tracker.restoring(.05, 60.)
+        self.adapter.tick(11.)
+        self.assertEqual(self.adapter.state, 'MOVING')
+        self.assertFalse(self.future.done())
+        self.assertFalse(self.adapter.status(11.)['supporting'])
+        self.adapter.tick(60.06)
+        self.assertEqual(self.future.result()[1], 'COMMUNICATION_RECOVERY_TIMEOUT')
+
+    def test_read_only_pause_keeps_10s_limit_for_recorded_worker(self):
+        self.moving()
+        self.backend.recorded_mode = True
+        self.wait(deadline=60.)
+        self.adapter.tick(.4)
+        self.assertEqual(self.future.result()[1], 'COMMUNICATION_RECOVERY_TIMEOUT')
+
     def test_expired_or_unbounded_wait_faults_without_renewing_cached_sample(self):
         for end in (1.25, 1000.):
             with self.subTest(deadline=end):
