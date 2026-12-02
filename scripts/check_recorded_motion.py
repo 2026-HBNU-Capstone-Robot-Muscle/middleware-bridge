@@ -12,7 +12,7 @@ from leap_hand_control.recorded_assets import RecordedAssets
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--source-root', default=ROOT/'hardware/right_hand')
-    parser.add_argument('--fast-grip-trial', action='store_true')
+    parser.add_argument('--fast-grip-trial', action=argparse.BooleanOptionalAction, default=True)
     args = parser.parse_args()
     try:
         assets = RecordedAssets(args.source_root, fast_grip_trial=args.fast_grip_trial)

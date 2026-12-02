@@ -33,7 +33,7 @@ class LeapHandAdapterNode(LeapHandPrimitiveServer):
         self.declare_parameter('recorded_source_root', '')
         self.declare_parameter('recorded_hardware_enabled', False)
         self.declare_parameter('recorded_results_dir', 'results/recorded_motion')
-        self.declare_parameter('recorded_fast_grip_trial', False)
+        self.declare_parameter('recorded_fast_grip_trial', True)
         mode = self.get_parameter('backend_mode').value
         self._adapter = None
         if enabled and mode != 'recorded':
